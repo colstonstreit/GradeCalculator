@@ -5,3 +5,6 @@
 
 # Settings
 config.env
+
+# Build output
+/dist
