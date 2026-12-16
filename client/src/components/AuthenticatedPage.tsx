@@ -1,34 +1,31 @@
-import { useState, useEffect, type FormEvent, type ReactNode } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import useLoginStatus from "../hooks/useLoginStatus";
-
 import NetworkAPI, { type NetworkError } from "../lib/networkAPI";
-
-interface LoginFormElements extends HTMLFormElement {
-  username: HTMLInputElement;
-  password: HTMLInputElement;
-}
+import Dialog from "./Dialog";
 
 interface AuthenticatedPageProps {
   children?: ReactNode;
   initiallyLoggedIn: boolean;
-  logout?: boolean;
 }
 
+/** Wraps pages that save online: if the session expires, asks the user to log in again in place. */
 export default function AuthenticatedPage({ children, initiallyLoggedIn }: AuthenticatedPageProps) {
   const loggedIn = useLoginStatus(initiallyLoggedIn);
   const [justLoggedIn, setJustLoggedIn] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const { username, password } = e.currentTarget as LoginFormElements;
-    NetworkAPI.post("/api/auth/login", {
-      username: username.value,
-      password: password.value,
-    })
-      .then(() => setJustLoggedIn(true))
-      .catch(({ error }: NetworkError) => {
-        alert("Error occurred while attempting to log in: " + error);
-      });
+  function handleSubmit() {
+    setError("");
+    NetworkAPI.post("/api/auth/login", { username, password })
+      .then(() => {
+        setJustLoggedIn(true);
+        setPassword("");
+      })
+      .catch(({ status }: NetworkError) =>
+        setError(status === 400 ? "That username and password don't match." : "Can't reach the server right now.")
+      );
   }
 
   useEffect(() => {
@@ -38,26 +35,36 @@ export default function AuthenticatedPage({ children, initiallyLoggedIn }: Authe
   return (
     <>
       {children}
-      {initiallyLoggedIn && !loggedIn && !justLoggedIn && (
-        <div className="darkOverlay">
-          <div className="loginPrompt">
-            <h2 style={{ textAlign: "center", marginBottom: "0.5em" }}>Please login again.</h2>
-            <form method="POST" action="/api/auth/login" onSubmit={handleSubmit}>
-              <div className="formEntry">
-                <label htmlFor="usernameInput">Username: </label>
-                <input required name="username" type="text" id="usernameInput" />
-              </div>
-
-              <div className="formEntry">
-                <label htmlFor="passwordInput">Password: </label>
-                <input required name="password" type="password" id="passwordInput" />
-              </div>
-
-              <button type="submit">Login</button>
-            </form>
-          </div>
-        </div>
-      )}
+      <Dialog
+        open={initiallyLoggedIn && !loggedIn && !justLoggedIn}
+        title="Please log in again"
+        onClose={() => {}}
+        dismissable={false}
+        onSubmit={handleSubmit}
+        actions={
+          <button type="submit" className="btn btnPrimary">
+            Log in
+          </button>
+        }
+      >
+        <p>Your session expired. Log in to keep saving changes to your account.</p>
+        <label>
+          Username
+          <input className="input" required autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
+        </label>
+        <label>
+          Password
+          <input
+            className="input"
+            required
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        {error && <p className="fieldError">{error}</p>}
+      </Dialog>
     </>
   );
 }

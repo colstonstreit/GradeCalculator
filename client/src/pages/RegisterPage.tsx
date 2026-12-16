@@ -1,7 +1,8 @@
-import type { FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import NetworkAPI, { type NetworkError } from "../lib/networkAPI";
+import styles from "./Auth.module.css";
 
 interface RegisterFormElements extends HTMLFormElement {
   username: HTMLInputElement;
@@ -11,14 +12,18 @@ interface RegisterFormElements extends HTMLFormElement {
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     const { username, password, confirmPassword } = e.currentTarget as RegisterFormElements;
     if (password.value !== confirmPassword.value) {
-      alert("Passwords do not match!");
+      setError("The passwords don't match.");
       return;
     }
+    setBusy(true);
+    setError("");
     NetworkAPI.post("/api/auth/register", {
       username: username.value,
       password: password.value,
@@ -28,39 +33,55 @@ export default function RegisterPage() {
         navigate(0);
       })
       .catch(({ status, error }: NetworkError) => {
-        if (status >= 500) {
-          alert("There seems to be an error connecting to the server. In the meantime, feel free to work offline!");
+        setBusy(false);
+        if (status >= 500 || status < 0) {
+          setError("Can't reach the server right now. You can keep working offline in the meantime.");
         } else {
-          alert("Error while registering: " + error);
+          setError(typeof error === "string" && error ? error : "Couldn't create the account.");
         }
       });
   }
 
   return (
-    <>
-      <h1>Register to Grade Calculator Here!</h1>
-      <form method="POST" action="/api/auth/register" onSubmit={handleSubmit}>
-        <div>
-          <label htmlFor="usernameInput">Username: </label>
-          <input required name="username" type="text" id="usernameInput" />
-        </div>
+    <main className={styles.page}>
+      <form className={`card ${styles.card}`} method="POST" action="/api/auth/register" onSubmit={handleSubmit}>
+        <h1>Create an account</h1>
+        <p className={styles.sub}>Save your courses online and open them anywhere.</p>
 
-        <div>
-          <label htmlFor="passwordInput">Password: </label>
-          <input required name="password" type="password" id="passwordInput" />
-        </div>
+        <label className={styles.field}>
+          Username
+          <input className="input" required name="username" type="text" autoComplete="username" />
+        </label>
+        <label className={styles.field}>
+          Password
+          <input className="input" required name="password" type="password" autoComplete="new-password" />
+        </label>
+        <label className={styles.field}>
+          Confirm password
+          <input
+            className="input"
+            required
+            name="confirmPassword"
+            type="password"
+            autoComplete="new-password"
+            onChange={() => setError("")}
+          />
+        </label>
 
-        <div>
-          <label htmlFor="confirmPasswordInput">Confirm Password: </label>
-          <input required name="confirmPassword" type="password" id="confirmPasswordInput" />
-        </div>
+        {error && (
+          <p className={`fieldError ${styles.error}`} role="alert">
+            {error}
+          </p>
+        )}
 
-        <button type="submit">Register</button>
+        <button type="submit" className={`btn btnPrimary ${styles.submit}`} disabled={busy}>
+          {busy ? "Creating account…" : "Create account"}
+        </button>
+
+        <p className={styles.alt}>
+          Already have an account? <Link to="/login">Log in</Link>.
+        </p>
       </form>
-
-      <p>
-        Already have an account! Log in <Link to="/login">here!</Link>
-      </p>
-    </>
+    </main>
   );
 }

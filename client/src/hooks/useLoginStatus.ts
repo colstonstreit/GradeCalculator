@@ -1,12 +1,14 @@
 import { useState, useEffect } from "react";
 
 import NetworkAPI from "../lib/networkAPI";
+import { useToast } from "../components/Toast";
 
 const refreshDelaySeconds = 15;
 
 export default function useLoginStatus(initiallyLoggedIn: boolean): boolean {
   const [loggedIn, setLoggedIn] = useState(initiallyLoggedIn);
   const [shownError, setShownError] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     if (initiallyLoggedIn) {
@@ -15,14 +17,14 @@ export default function useLoginStatus(initiallyLoggedIn: boolean): boolean {
           .then(({ data }) => {
             setLoggedIn(data.loggedIn);
             if (shownError) {
-              alert("Communications with the server appear to be back online!");
+              toast("Back online. Changes are saving again.", "success");
               setShownError(false);
             }
           })
           .catch(() => {
             if (!shownError) {
               setShownError(true);
-              alert("Communications with the server have been interrupted.");
+              toast("Lost connection to the server. Changes will save once it's back.", "error");
             }
           });
       }
@@ -31,7 +33,7 @@ export default function useLoginStatus(initiallyLoggedIn: boolean): boolean {
       const id = setInterval(fetchInfo, refreshDelaySeconds * 1000);
       return () => clearInterval(id);
     }
-  }, [initiallyLoggedIn, shownError]);
+  }, [initiallyLoggedIn, shownError, toast]);
 
   return loggedIn;
 }

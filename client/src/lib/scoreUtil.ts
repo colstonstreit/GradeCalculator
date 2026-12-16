@@ -136,3 +136,67 @@ export function round(number: number, decimals: number = 2): number {
 export function floor(number: number, decimals: number = 2): number {
   return Math.floor(number * 10 ** decimals) / 10 ** decimals;
 }
+
+export type RequiredAverage =
+  | { status: "needed"; value: number; count: number }
+  | { status: "secured"; count: number }
+  | { status: "unreachable"; count: number }
+  | { status: "none-left"; count: 0 };
+
+/**
+ * The single score (in %) that, if earned on every ungraded item, brings the course to `target`.
+ * Uses the same env mechanism as the What-If chart, so drops, caps and bonuses are respected.
+ */
+export function requiredAverage(root: Category, target: number | null): RequiredAverage | null {
+  if (target === null || isNaN(target)) return null;
+  const unknownNames = [...new Set(extractUnknowns(root).map((u) => u.name))];
+  if (unknownNames.length === 0) return { status: "none-left", count: 0 };
+
+  const count = unknownNames.length;
+  const scoreWith = (v: number) =>
+    calculateScore(root, true, Object.fromEntries(unknownNames.map((name) => [name, v]))) ?? 0;
+
+  if (scoreWith(0) >= target) return { status: "secured", count };
+  if (scoreWith(100) < target) return { status: "unreachable", count };
+
+  let low = 0;
+  let high = 100;
+  for (let i = 0; i < 40; i++) {
+    const mid = (low + high) / 2;
+    if (scoreWith(mid) >= target) high = mid;
+    else low = mid;
+  }
+  return { status: "needed", value: high, count };
+}
+
+export interface Contribution {
+  name: string;
+  points: number;
+  isBonus: boolean;
+}
+
+/**
+ * How many of the current grade's points each top-level category contributes.
+ * The points sum to the (uncapped) current grade; `lost` is what's left of 100.
+ */
+export function categoryContributions(root: Category): { parts: Contribution[]; total: number; lost: number } {
+  const children = root.children ?? [];
+  const marked =
+    root.dropCount !== undefined && root.dropCount > 0 ? markChildrenToBeDropped(children, root.dropCount) : children;
+
+  const scored = marked
+    .filter((c) => !c.isDropped && c.name && c.weight)
+    .map((c) => ({ child: c, score: calculateScore(c, true) }))
+    .filter((c): c is { child: Category; score: number } => c.score !== null);
+
+  const totalWeight = scored.reduce((sum, { child }) => sum + (child.isBonus ? 0 : (child.weight as number)), 0);
+  if (totalWeight === 0) return { parts: [], total: 0, lost: 100 };
+
+  const parts = scored.map(({ child, score }) => ({
+    name: child.name,
+    points: ((child.weight as number) * score) / totalWeight,
+    isBonus: !!child.isBonus,
+  }));
+  const total = parts.reduce((sum, p) => sum + p.points, 0);
+  return { parts, total, lost: Math.max(0, 100 - total) };
+}

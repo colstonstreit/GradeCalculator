@@ -1,78 +1,53 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import StorageAPI from "../lib/storageAPI";
-import { round } from "../lib/scoreUtil";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import useCourses from "../hooks/useCourses";
+import { courseStats, toneChipClass } from "../lib/courseStats";
+import { BreakdownBar } from "../components/course/GoalPanel";
+import NewCourseDialog from "../components/NewCourseDialog";
+import AuthenticatedPage from "../components/AuthenticatedPage";
+import styles from "./CourseList.module.css";
 
-import type { Course } from "../types";
-import styles from "../styles/CourseList.module.css";
-import { calculateScore, extractUnknowns, extractKnowns } from "../lib/scoreUtil";
+export default function CourseList() {
+  const { loggedIn, courses, loaded } = useCourses();
+  const [newOpen, setNewOpen] = useState(false);
 
-export default function CourseList({ loggedIn }: { loggedIn: boolean }) {
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [loaded, setLoaded] = useState(false);
-
-  const navigate = useNavigate();
-
-  function addNewCourse() {
-    let title = prompt("What would you like to name your course?");
-    if (!title) return;
-    title = title.trim();
-
-    StorageAPI.createCourse(title, loggedIn)
-      .then(() => navigate(`/courses/${title}`))
-      .catch((err) => alert(err.message));
-  }
-
-  useEffect(() => {
-    function getCourses() {
-      StorageAPI.getCourses(loggedIn)
-        .then((courses) => {
-          setCourses(courses);
-          setLoaded(true);
-        })
-        .catch((err) => {
-          alert(err.message);
-        });
-    }
-    getCourses();
-  }, [loggedIn]);
-
-  if (!loaded) return "";
+  if (!loaded) return null;
 
   return (
-    <>
-      <h1 style={{ textAlign: "center" }}>Your Courses {loggedIn ? "(Online)" : "(Offline)"}</h1>
-      <div className={styles.courseListContainer}>
-        {courses.map((course) => {
-          const title = course.title;
-          const currentScore = calculateScore(course.root); // or null
-          const numUnknowns = extractUnknowns(course.root).length;
-          const numKnowns = extractKnowns(course.root).length;
+    <AuthenticatedPage initiallyLoggedIn={loggedIn}>
+      <main className="pageMain">
+        <div className={styles.head}>
+          <h1>Your courses</h1>
+          <span className={styles.where}>{loggedIn ? "Saved to your account" : "Saved on this device"}</span>
+        </div>
 
-          // Treat null as meeting goal
-          const meetsGoal = currentScore === null || currentScore >= (course.desiredScore as number);
+        <div className={styles.grid}>
+          {courses.map((course) => {
+            const s = courseStats(course);
+            return (
+              <Link key={course.title} to={`/courses/${encodeURIComponent(course.title)}`} className={`card ${styles.card}`}>
+                <div className={styles.cardTop}>
+                  <h2>{course.title}</h2>
+                  <span className={toneChipClass[s.tone]}>{s.label}</span>
+                </div>
+                <div className={styles.meta}>
+                  {s.graded} of {s.total} graded
+                  {course.desiredScore !== null && <> · target {course.desiredScore}%</>}
+                </div>
+                <BreakdownBar root={course.root} target={course.desiredScore} compact />
+              </Link>
+            );
+          })}
+          <button className={`${styles.card} ${styles.newCard}`} onClick={() => setNewOpen(true)}>
+            + New course
+          </button>
+        </div>
 
-          return (
-            <div key={title} className={styles.courseCard} onClick={() => navigate(`/courses/${title}`)}>
-              <p className={styles.courseTitle}>{title}</p>
-              <div className={styles.courseInfo}>
-                <p title={`Desired Score: ${course.desiredScore}`}>
-                  {numUnknowns > 0 ? "Current" : ""} Score:{" "}
-                  <span className={meetsGoal ? styles.goodScore : styles.badScore}>
-                    {numKnowns > 0 ? `${round(currentScore as number)}%` : "N/A"}
-                  </span>
-                </p>
-                <p>
-                  {numKnowns} / {numKnowns + numUnknowns} Graded
-                </p>
-              </div>
-            </div>
-          );
-        })}
-        <button className={styles.courseCard} onClick={addNewCourse}>
-          <p className={styles.courseTitle}>Add Course</p>
-        </button>
-      </div>
-    </>
+        {courses.length === 0 && (
+          <p className={styles.empty}>No courses yet. Create one to start tracking your grade.</p>
+        )}
+      </main>
+      <NewCourseDialog open={newOpen} onClose={() => setNewOpen(false)} />
+    </AuthenticatedPage>
   );
 }

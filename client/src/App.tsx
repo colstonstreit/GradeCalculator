@@ -1,35 +1,41 @@
 import "./global.css";
 
-// We use Route in order to define the different routes of our application
-import { Route, Routes, Navigate } from "react-router-dom";
+import { Route, Routes, Navigate, useParams } from "react-router-dom";
 
-// We import all the components we need in our app
-import NavBar from "./components/NavBar";
+import AppHeader from "./components/AppHeader";
+import { ToastProvider } from "./components/Toast";
+import { CoursesProvider } from "./hooks/useCourses";
+import useInitialLoginStatus from "./hooks/useInitialLoginStatus";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import CourseList from "./pages/CourseList";
 import Course from "./pages/Course";
-import useInitialLoginStatus from "./hooks/useInitialLoginStatus";
+
+/** Remounts the course page per course, so no state (or pending save) leaks between courses. */
+function CourseRoute() {
+  const { title } = useParams() as { title: string };
+  return <Course key={title} title={title} />;
+}
 
 export default function App() {
   const loggedIn = useInitialLoginStatus();
 
   return (
-    <>
-      <NavBar loggedIn={loggedIn} />
-      <main>
-        {loggedIn !== null && (
+    <ToastProvider>
+      {loggedIn !== null && (
+        <CoursesProvider loggedIn={loggedIn}>
+          <AppHeader />
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
-            <Route path="/courses" element={<CourseList loggedIn={loggedIn} />} />
-            <Route path="/courses/:title" element={<Course loggedIn={loggedIn} />} />
+            <Route path="/courses" element={<CourseList />} />
+            <Route path="/courses/:title" element={<CourseRoute />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
-        )}
-      </main>
-    </>
+        </CoursesProvider>
+      )}
+    </ToastProvider>
   );
 }

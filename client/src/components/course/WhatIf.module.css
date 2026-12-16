@@ -1,0 +1,189 @@
+.section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 20px;
+}
+.section h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.chartCol {
+  flex: 2 1 420px;
+  min-width: 0;
+}
+.sub {
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+.reachKey,
+.missKey {
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--ink);
+}
+.reachKey {
+  background: var(--good-fill);
+}
+.missKey {
+  background: var(--warn-bg);
+}
+.mobileHint {
+  display: none;
+}
+
+.chartBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.canvasWrap {
+  position: relative;
+}
+.canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  touch-action: none;
+  cursor: crosshair;
+  font-family: var(--font-sans);
+}
+.reset {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+.axisNames {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+.readout {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: #f3f4f6;
+}
+
+.controls {
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 34px;
+}
+.axes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.axes label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.axes select {
+  color: var(--ink);
+}
+.swap {
+  align-self: flex-start;
+  min-height: 30px;
+  font-size: 13px;
+}
+.sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--row-line);
+}
+.slidersTitle {
+  font-size: 13px;
+  color: var(--muted);
+}
+.slider {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sliderRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sliderRow input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.sliderRow b {
+  min-width: 56px;
+  text-align: right;
+}
+
+@media (max-width: 767px) {
+  .section {
+    padding: 16px;
+    gap: 16px;
+  }
+  .desktopHint {
+    display: none;
+  }
+  .mobileHint {
+    display: inline;
+  }
+  .canvas {
+    aspect-ratio: 1 / 1;
+  }
+  .controls {
+    display: contents;
+  }
+  .chartCol {
+    display: contents;
+  }
+  .chartCol h2,
+  .chartCol .sub {
+    order: -2;
+    flex-basis: 100%;
+  }
+  .chartBlock {
+    flex-basis: 100%;
+    order: 0;
+  }
+  .axes {
+    order: -1;
+    flex-basis: 100%;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .axes label {
+    flex: 1;
+    min-width: 0;
+  }
+  .swap {
+    align-self: flex-end;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .swapText {
+    display: none;
+  }
+  .sliders {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .sliderRow input {
+    height: 32px;
+  }
+}

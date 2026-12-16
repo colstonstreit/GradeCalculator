@@ -1,0 +1,157 @@
+.panel {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sentence {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.need {
+  color: var(--good);
+}
+.empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+.barHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.barHead h2 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.mobileOnly {
+  display: none;
+}
+
+.barWrap {
+  position: relative;
+}
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+}
+.barCompact {
+  height: 8px;
+  border-radius: 99px;
+  gap: 1px;
+}
+.seg {
+  flex-basis: 0;
+  min-width: 2px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  overflow: hidden;
+}
+.barCompact .seg {
+  padding: 0;
+}
+.seg span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.lost {
+  background: #f3f4f6;
+  color: var(--muted);
+  font-weight: 500;
+}
+.marker {
+  position: absolute;
+  top: -6px;
+  height: 48px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--warn-line);
+}
+.barCompact ~ .marker {
+  top: -3px;
+  height: 14px;
+}
+
+.scale {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.targetLabel {
+  position: absolute;
+  transform: translateX(-50%);
+  color: var(--warn);
+  white-space: nowrap;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.legendMobileOnly {
+  display: none;
+}
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+@media (max-width: 767px) {
+  .panel {
+    padding: 14px;
+    gap: 10px;
+  }
+  .sentence {
+    font-size: 14px;
+  }
+  .desktopOnly {
+    display: none;
+  }
+  .mobileOnly {
+    display: inline;
+  }
+  .bar {
+    height: 28px;
+    font-size: 11px;
+  }
+  .seg {
+    padding: 0 6px;
+  }
+  .marker {
+    height: 40px;
+  }
+  .legendMobileOnly {
+    display: flex;
+  }
+  .scale span:first-child,
+  .scale span:last-child {
+    visibility: hidden;
+  }
+}

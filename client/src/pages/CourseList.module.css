@@ -1,0 +1,89 @@
+.head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0 20px;
+}
+.head h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.where {
+  color: var(--muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 150px;
+  padding: 18px 20px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.card:hover {
+  color: var(--ink);
+  border-color: var(--accent-light);
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.1);
+}
+.cardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cardTop h2 {
+  font-size: 17px;
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meta {
+  font-size: 13px;
+  color: var(--muted);
+}
+.card > :last-child {
+  margin-top: auto;
+}
+
+.newCard {
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent-ink);
+  font-weight: 600;
+  font-size: 15px;
+}
+.newCard:hover {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+}
+
+.empty {
+  margin-top: 16px;
+  color: var(--muted);
+}
+
+@media (max-width: 767px) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .card {
+    min-height: 0;
+  }
+  .newCard {
+    min-height: 56px;
+  }
+}
