@@ -1,11 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent, type SetStateAction } from "react";
-import type { Category, WhatIfData } from "../../types";
-import { calculateScore, extractUnknowns, floor, round } from "../../lib/scoreUtil";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import type { Group, WhatIfSettings } from "../../types";
+import { calculateScore, floor, round, ungradedItems, type Env } from "../../lib/scoreUtil";
 import { ResetIcon, SwapIcon } from "../Icons";
 import styles from "./WhatIf.module.css";
-
-type MaybeWhatIfData = WhatIfData | null | undefined;
-type MaybeUnknown = Category | null | undefined;
 
 interface View {
   x: number;
@@ -36,15 +33,17 @@ function clampView(v: View): View {
 const REACH = [191, 219, 254]; // --good-fill
 const MISS = [255, 237, 213]; // --warn-bg
 const EDGE = [29, 78, 216]; // --good
+const NO_TARGET = [229, 231, 235]; // --border
 
 interface ChartProps {
   computeScore: (x: number, y: number) => number | null;
-  desiredScore: number | null;
+  /** Null shades the whole chart one colour. */
+  target: number | null;
   xName?: string;
   yName?: string;
 }
 
-function ScoreChart({ computeScore, desiredScore, xName, yName }: ChartProps) {
+function ScoreChart({ computeScore, target, xName, yName }: ChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<View>(HOME);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -171,13 +170,13 @@ function ScoreChart({ computeScore, desiredScore, xName, yName }: ChartProps) {
     const img = ctx.createImageData(W, H);
     const reaches = (x: number, y: number) => {
       const w = pxToWorld(x, y);
-      // Comparisons with null behave as they always have (null acts like 0)
-      return (computeScore(w.x, w.y) as number) >= (desiredScore as number);
+      const score = computeScore(w.x, w.y);
+      return target !== null && score !== null && score >= target;
     };
     for (let y = 0; y < H; y++) {
       let lo = 0;
       let hi = W;
-      while (lo < hi) {
+      while (target !== null && lo < hi) {
         const mid = (lo + hi) >> 1;
         if (reaches(mid, y)) hi = mid;
         else lo = mid + 1;
@@ -185,7 +184,7 @@ function ScoreChart({ computeScore, desiredScore, xName, yName }: ChartProps) {
       const cut = lo;
       for (let x = 0; x < W; x++) {
         const edge = cut > 0 && cut < W && Math.abs(x - cut) <= dpr;
-        const c = edge ? EDGE : x < cut ? MISS : REACH;
+        const c = target === null ? NO_TARGET : edge ? EDGE : x < cut ? MISS : REACH;
         const i = (y * W + x) * 4;
         img.data[i] = c[0];
         img.data[i + 1] = c[1];
@@ -266,7 +265,7 @@ function ScoreChart({ computeScore, desiredScore, xName, yName }: ChartProps) {
         ctx.fillText(line2, bx + 10 * dpr, by + 23 * dpr);
       }
     }
-  }, [view, size, hover, hoverIsMouse, computeScore, desiredScore, xName, yName]);
+  }, [view, size, hover, hoverIsMouse, computeScore, target, xName, yName]);
 
   const hoverWorld = hover && size.w ? toWorld(hover) : null;
   const hoverScore = hoverWorld ? computeScore(hoverWorld.x, hoverWorld.y) : null;
@@ -307,120 +306,89 @@ function ScoreChart({ computeScore, desiredScore, xName, yName }: ChartProps) {
   );
 }
 
+/** The score each ungraded item gets when it isn't on an axis and has no saved slider value. */
+const DEFAULT_SLIDER = 80;
+
 interface WhatIfProps {
-  desiredScore: number | null;
-  gradeData: Category;
-  whatIfData: MaybeWhatIfData;
-  setWhatIfData: Dispatch<SetStateAction<MaybeWhatIfData>>;
+  root: Group;
+  target: number | null;
+  settings: WhatIfSettings;
+  onSettingsChange: (settings: WhatIfSettings) => void;
 }
 
-export default function WhatIf({ desiredScore, gradeData, whatIfData, setWhatIfData }: WhatIfProps) {
-  const unknowns = useMemo(() => extractUnknowns(gradeData), [gradeData]);
-  const [unknownX, setUnknownX] = useState<MaybeUnknown>(null);
-  const [unknownY, setUnknownY] = useState<MaybeUnknown>(null);
-  const [envSliderValues, setEnvSliderValues] = useState(
-    unknowns.reduce<Record<string, number>>((total, current) => ({ ...total, [current.name]: 80 }), {})
-  );
-  const [loaded, setLoaded] = useState(false);
+export default function WhatIf({ root, target, settings, onSettingsChange }: WhatIfProps) {
+  const names = useMemo(() => [...new Set(ungradedItems(root).map((item) => item.name))], [root]);
+  const possibleOf = (name: string) => ungradedItems(root).find((item) => item.name === name)?.possible ?? 100;
 
-  // If whatIfData is given, restore the axes and sliders on load
-  useEffect(() => {
-    if (!loaded) {
-      if (whatIfData) {
-        setUnknownX(whatIfData.unknownX);
-        setUnknownY(whatIfData.unknownY);
-        setEnvSliderValues(whatIfData.envSliderValues);
-      } else {
-        setUnknownX(unknowns[0] ?? null);
-        setUnknownY(unknowns[1] ?? null);
-      }
-      setLoaded(true);
-    }
-  }, [whatIfData, loaded, unknowns]);
-
-  // Keep the axes and sliders in step with the ungraded items
-  useEffect(() => {
-    if (!loaded) return;
-    if (unknowns.length === 1 && !unknownX && !unknownY) {
-      setUnknownX(unknowns[0]);
-      return;
-    }
-    setUnknownX((prevX) => {
-      if (unknowns.map((u) => u.name).includes(prevX?.name as string)) return prevX;
-      return unknowns.find((u) => u.name !== unknownY?.name) ?? null;
-    });
-    setUnknownY((prevY) => {
-      if (unknowns.map((u) => u.name).includes(prevY?.name as string)) return prevY;
-      return unknowns.find((u) => u.name !== unknownX?.name) ?? null;
-    });
-    setEnvSliderValues((prev) => {
-      const sliderValues = unknowns.reduce<Record<string, number>>((total, current) => ({ ...total, [current.name]: 80 }), {});
-      for (const key of Object.keys(sliderValues)) {
-        if (key in prev) sliderValues[key] = prev[key];
-      }
-      return sliderValues;
-    });
-  }, [unknowns, unknownX, unknownY, loaded]);
-
-  // Report changes upward so they are saved with the course
-  useEffect(() => {
-    setWhatIfData({ unknownX, unknownY, envSliderValues });
-  }, [unknownX, unknownY, envSliderValues, setWhatIfData]);
+  // Use the saved axes while those items are still ungraded, and fill any gap with the first other ungraded item
+  const xAxis = settings.xAxis !== null && names.includes(settings.xAxis) ? settings.xAxis : (names.find((n) => n !== settings.yAxis) ?? null);
+  const yAxis =
+    settings.yAxis !== null && names.includes(settings.yAxis) && settings.yAxis !== xAxis
+      ? settings.yAxis
+      : (names.find((n) => n !== xAxis) ?? null);
+  const others = names.filter((n) => n !== xAxis && n !== yAxis);
+  const sliderValue = useCallback((name: string) => settings.sliders[name] ?? DEFAULT_SLIDER, [settings.sliders]);
 
   const computeScore = useCallback(
     (x: number, y: number) => {
-      const env = { ...envSliderValues };
-      if (unknownX) env[unknownX.name] = x;
-      if (unknownY) env[unknownY.name] = y;
-      return calculateScore(gradeData, true, env);
+      const env: Env = Object.fromEntries(names.map((name) => [name, sliderValue(name)]));
+      if (xAxis !== null) env[xAxis] = x;
+      if (yAxis !== null) env[yAxis] = y;
+      return calculateScore(root, true, env);
     },
-    [envSliderValues, unknownX, unknownY, gradeData]
+    [names, sliderValue, xAxis, yAxis, root]
   );
 
-  const others = unknowns.filter((v) => v.name !== unknownX?.name && v.name !== unknownY?.name);
+  function setSlider(name: string, value: number) {
+    // Keep only items that are still ungraded, so old values don't pile up in the saved course
+    const sliders = Object.fromEntries(others.filter((n) => n in settings.sliders).map((n) => [n, settings.sliders[n]]));
+    onSettingsChange({ ...settings, sliders: { ...sliders, [name]: value } });
+  }
 
   return (
     <section className={`card ${styles.section}`} aria-labelledby="whatIfTitle">
       <div className={styles.chartCol}>
         <h2 id="whatIfTitle">What if?</h2>
-        {unknowns.length === 0 ? (
+        {names.length === 0 ? (
           <p className={styles.sub}>Every item is graded, so there's nothing left to try out.</p>
         ) : (
           <>
             <p className={styles.sub}>
-              Pick ungraded items for each axis. <span className={styles.reachKey}>Blue</span> combinations reach your
-              target; <span className={styles.missKey}>orange</span> ones don't.{" "}
+              Pick ungraded items for each axis.{" "}
+              {target === null ? (
+                <>Set a target grade to shade the combinations that reach it. </>
+              ) : (
+                <>
+                  <span className={styles.reachKey}>Blue</span> combinations reach your target;{" "}
+                  <span className={styles.missKey}>orange</span> ones don't.{" "}
+                </>
+              )}
               <span className={styles.desktopHint}>Drag to pan, scroll to zoom.</span>
               <span className={styles.mobileHint}>Drag to explore, pinch to zoom.</span>
             </p>
-            <ScoreChart
-              computeScore={computeScore}
-              desiredScore={desiredScore}
-              xName={unknownX?.name}
-              yName={unknownY?.name}
-            />
+            <ScoreChart computeScore={computeScore} target={target} xName={xAxis ?? undefined} yName={yAxis ?? undefined} />
           </>
         )}
       </div>
 
-      {unknowns.length > 0 && (
+      {names.length > 0 && (
         <div className={styles.controls}>
           <div className={styles.axes}>
             <label>
               X axis
               <select
                 className="input"
-                value={unknownX?.name ?? ""}
-                onChange={(e) => setUnknownX(unknowns.find((u) => u.name === e.target.value))}
+                value={xAxis ?? ""}
+                onChange={(e) => onSettingsChange({ ...settings, xAxis: e.target.value, yAxis })}
               >
                 <option disabled value="">
                   None
                 </option>
-                {unknowns
-                  .filter((u) => u.name !== unknownY?.name)
-                  .map((u) => (
-                    <option key={u.name} value={u.name}>
-                      {u.name}
+                {names
+                  .filter((n) => n !== yAxis)
+                  .map((n) => (
+                    <option key={n} value={n}>
+                      {n}
                     </option>
                   ))}
               </select>
@@ -428,10 +396,7 @@ export default function WhatIf({ desiredScore, gradeData, whatIfData, setWhatIfD
             <button
               className={`btn ${styles.swap}`}
               aria-label="Swap axes"
-              onClick={() => {
-                setUnknownX(unknownY);
-                setUnknownY(unknownX);
-              }}
+              onClick={() => onSettingsChange({ ...settings, xAxis: yAxis, yAxis: xAxis })}
             >
               <SwapIcon size={16} />
               <span className={styles.swapText}>Swap</span>
@@ -440,17 +405,17 @@ export default function WhatIf({ desiredScore, gradeData, whatIfData, setWhatIfD
               Y axis
               <select
                 className="input"
-                value={unknownY?.name ?? ""}
-                onChange={(e) => setUnknownY(unknowns.find((u) => u.name === e.target.value))}
+                value={yAxis ?? ""}
+                onChange={(e) => onSettingsChange({ ...settings, xAxis, yAxis: e.target.value })}
               >
                 <option disabled value="">
                   None
                 </option>
-                {unknowns
-                  .filter((u) => u.name !== unknownX?.name)
-                  .map((u) => (
-                    <option key={u.name} value={u.name}>
-                      {u.name}
+                {names
+                  .filter((n) => n !== xAxis)
+                  .map((n) => (
+                    <option key={n} value={n}>
+                      {n}
                     </option>
                   ))}
               </select>
@@ -460,25 +425,23 @@ export default function WhatIf({ desiredScore, gradeData, whatIfData, setWhatIfD
           {others.length > 0 && (
             <div className={styles.sliders}>
               <div className={styles.slidersTitle}>Other ungraded items</div>
-              {others.map((u) => {
-                const denom = u.pointsDenom ?? 100;
-                const pct = envSliderValues[u.name] ?? 80;
+              {others.map((name) => {
+                const possible = possibleOf(name);
+                const pct = sliderValue(name);
                 return (
-                  <label key={u.name} className={styles.slider}>
-                    <span>{u.name}</span>
+                  <label key={name} className={styles.slider}>
+                    <span>{name}</span>
                     <span className={styles.sliderRow}>
                       <input
                         type="range"
                         min={0}
-                        max={denom}
-                        step={denom >= 20 ? 1 : 0.5}
-                        value={Math.min(denom, (pct / 100) * denom)}
-                        onChange={(e) =>
-                          setEnvSliderValues((prev) => ({ ...prev, [u.name]: (parseFloat(e.target.value) / denom) * 100 }))
-                        }
+                        max={possible}
+                        step={possible >= 20 ? 1 : 0.5}
+                        value={Math.min(possible, (pct / 100) * possible)}
+                        onChange={(e) => setSlider(name, (parseFloat(e.target.value) / possible) * 100)}
                       />
                       <b className="mono">
-                        {round((pct / 100) * denom)}/{denom}
+                        {round((pct / 100) * possible)}/{possible}
                       </b>
                     </span>
                   </label>

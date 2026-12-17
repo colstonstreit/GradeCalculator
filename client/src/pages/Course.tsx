@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import type { Category, Course as CourseData, WhatIfData } from "../types";
+import type { Course as CourseData, Group } from "../types";
 import StorageAPI from "../lib/storageAPI";
-import { addIDs, calculateScore, cleanUpBeforeSaving, extractKnowns, extractUnknowns, floor, newCategory, requiredAverage } from "../lib/scoreUtil";
-import { WeightModes, addChildren, deleteNode, getAt, insertAfter, MAX_DEPTH, setFields, type Path } from "../lib/treeUtil";
-import createDeepCopy from "../lib/createDeepCopy";
+import { serializeCourse } from "../lib/courseFormat";
+import { newGroup, newItem } from "../lib/nodes";
+import { calculateScore, displayScore, floor, gradedItems, requiredAverage, ungradedItems } from "../lib/scoreUtil";
+import { MAX_DEPTH, addItems, appendChildren, deleteNode, getAt, insertAfter, withoutScores, type Path } from "../lib/treeUtil";
 import useCourses from "../hooks/useCourses";
 import useAutosave from "../hooks/useAutosave";
 import AuthenticatedPage from "../components/AuthenticatedPage";
@@ -18,19 +19,14 @@ import SettingsPanel from "../components/course/SettingsPanel";
 import WhatIf from "../components/course/WhatIf";
 import styles from "./Course.module.css";
 
-type MaybeWhatIfData = WhatIfData | null | undefined;
-
 /** Course page. Mounted once per course (keyed by title in App). */
 export default function Course({ title }: { title: string }) {
   const { loggedIn, courses, replaceCourse } = useCourses();
   const toast = useToast();
   const navigate = useNavigate();
 
-  const [loaded, setLoaded] = useState(false);
-  const [gradeData, setGradeData] = useState<Category>({} as Category);
-  const [whatIfData, setWhatIfData] = useState<MaybeWhatIfData>(null);
-  const [desiredScore, setDesiredScore] = useState<number | null>(null);
-  const [courseTitle, setCourseTitle] = useState(title);
+  /** The course being edited; null until it has loaded. */
+  const [course, setCourse] = useState<CourseData | null>(null);
   const [titleDraft, setTitleDraft] = useState(title);
   const [titleDraftError, setTitleDraftError] = useState("");
 
@@ -45,13 +41,9 @@ export default function Course({ title }: { title: string }) {
 
   useEffect(() => {
     StorageAPI.getCourse(title, loggedIn)
-      .then((course) => {
-        setCourseTitle(course.title);
-        setTitleDraft(course.title);
-        setGradeData(addIDs(course.root));
-        setWhatIfData(course.whatIfData);
-        setDesiredScore(course.desiredScore);
-        setLoaded(true);
+      .then((loaded) => {
+        setCourse(loaded);
+        setTitleDraft(loaded.title);
       })
       .catch((err: Error) => {
         toast(err.message, "error");
@@ -59,10 +51,6 @@ export default function Course({ title }: { title: string }) {
       });
   }, [title, loggedIn, navigate, toast]);
 
-  const course: CourseData | null = useMemo(
-    () => (loaded ? { title: courseTitle, root: gradeData, whatIfData, desiredScore } : null),
-    [loaded, courseTitle, gradeData, whatIfData, desiredScore]
-  );
   const { titleError, stop } = useAutosave(title, course);
 
   // Close the "⋯" menu on outside click
@@ -80,7 +68,7 @@ export default function Course({ title }: { title: string }) {
     input?.focus();
     input?.select();
     setFocusId(null);
-  }, [focusId, gradeData]);
+  }, [focusId, course]);
 
   const select = useCallback((path: Path, openSheet = false) => {
     setSelectedPath(path);
@@ -89,35 +77,41 @@ export default function Course({ title }: { title: string }) {
 
   const closeSheet = useCallback(() => setSheetOpen(false), []);
 
-  if (!loaded) return null;
+  if (!course) return null;
+  const { root, target } = course;
 
   // ---- Derived values ----
-  const rawScore = calculateScore(gradeData, false);
-  const shownScore = rawScore === null ? null : rawScore > 100 && gradeData.capped ? 100 : rawScore;
+  const rawScore = calculateScore(root, false);
+  const shownScore = displayScore(root);
   const scoreText = shownScore === null ? "N/A" : `${floor(shownScore)}%`;
-  const graded = extractKnowns(gradeData).length;
-  const total = graded + extractUnknowns(gradeData).length;
-  const need = requiredAverage(gradeData, desiredScore);
-  const panelPath = selectedPath && getAt(gradeData, selectedPath) ? selectedPath : [];
+  const graded = gradedItems(root).length;
+  const total = graded + ungradedItems(root).length;
+  const need = requiredAverage(root, target);
+  const panelPath = selectedPath && getAt(root, selectedPath) ? selectedPath : [];
 
   // ---- Edits ----
-  function change(root: Category, nextSelection?: Path) {
-    setGradeData(root);
+  // Arrow functions, not function declarations: those are hoisted, so TypeScript can't tell `course` isn't null in them
+  function update(fields: Partial<CourseData>) {
+    setCourse((prev) => (prev === null ? prev : { ...prev, ...fields }));
+  }
+
+  function change(newRoot: Group, nextSelection?: Path) {
+    update({ root: newRoot });
     if (nextSelection) setSelectedPath(nextSelection);
   }
 
+  /** Adds an item inside the selected category, or after the selected item, or at the end of the course. */
   function addItem() {
-    const sel = selectedPath && getAt(gradeData, selectedPath) ? selectedPath : null;
-    const selNode = sel ? getAt(gradeData, sel) : undefined;
-    let result: { root: Category; path: Path };
-    if (sel && selNode?.children) result = addChildren(gradeData, sel, [""]);
-    else if (sel && sel.length > 0) result = insertAfter(gradeData, sel);
-    else result = addChildren(gradeData, [], [""]);
+    const selected = selectedPath ? getAt(root, selectedPath) : undefined;
+    let result: { root: Group; path: Path };
+    if (selectedPath && selected?.kind === "group") result = addItems(root, selectedPath, [""]);
+    else if (selectedPath && selected && selectedPath.length > 0) result = insertAfter(root, selectedPath);
+    else result = addItems(root, [], [""]);
     change(result.root, result.path);
-    if (sel && selNode?.children && selNode.id !== undefined) {
+    if (selected?.kind === "group") {
       setCollapsed((prev) => {
         const next = new Set(prev);
-        next.delete(selNode.id!);
+        next.delete(selected.id);
         return next;
       });
     }
@@ -125,30 +119,28 @@ export default function Course({ title }: { title: string }) {
   }
 
   function addCategory() {
-    const mode = gradeData.childrenWeightMode ?? WeightModes.CUSTOMIZABLE;
-    const weight = mode === WeightModes.POINT_BASED ? 100 : mode === WeightModes.FORCED_EQUAL ? 1 : 10;
-    const category = { ...newCategory(), name: "", weight, children: [{ ...newCategory(), name: "Item 1" }] };
-    const children = gradeData.children ?? [];
-    const root = setFields(gradeData, [], { children: [...children, category] });
-    change(root, [children.length]);
-    setFocusId(category.id!);
+    const weight = root.weightMode === "points" ? 100 : root.weightMode === "equal" ? 1 : 10;
+    const group = newGroup({ weight, children: [newItem({ name: "Item 1" })] });
+    const result = appendChildren(root, [], [group]);
+    change(result.root, result.path);
+    setFocusId(group.id);
   }
 
   function removeNode(path: Path) {
-    const result = deleteNode(gradeData, path);
-    if (result.error) {
+    const result = deleteNode(root, path);
+    if (!result.ok) {
       toast(result.error, "error");
       return;
     }
-    setGradeData(result.root!);
+    update({ root: result.root });
     setSelectedPath(path.length > 1 ? path.slice(0, -1) : null);
     setSheetOpen(false);
   }
 
-  function commitTitle() {
+  const commitTitle = () => {
     const next = titleDraft.trim();
     if (!next) {
-      setTitleDraft(courseTitle);
+      setTitleDraft(course.title);
       setTitleDraftError("");
       return;
     }
@@ -158,44 +150,35 @@ export default function Course({ title }: { title: string }) {
     }
     setTitleDraftError("");
     setTitleDraft(next);
-    setCourseTitle(next);
-  }
+    update({ title: next });
+  };
 
-  function exportCourse(keepScores: boolean) {
-    const data: CourseData = createDeepCopy({
-      title: courseTitle,
-      root: cleanUpBeforeSaving(createDeepCopy(gradeData)),
-      whatIfData,
-      desiredScore,
-    });
-    let json: string;
+  const exportCourse = (keepScores: boolean) => {
+    let data: object;
     if (keepScores) {
-      json = JSON.stringify(data, undefined, 4);
+      data = serializeCourse(course);
     } else {
-      const clear = (node: Category) => {
-        if (node.children === undefined) node.pointsNum = null;
-        else node.children.forEach(clear);
-      };
-      clear(data.root);
-      json = JSON.stringify({ ...data, whatIfData: undefined, desiredScore: undefined }, undefined, 4);
+      // A template leaves out the target too, so importing it gives the usual default
+      const { target: _target, whatIf: _whatIf, ...template } = serializeCourse({ ...course, root: withoutScores(root) });
+      data = template;
     }
     const a = document.createElement("a");
-    a.href = "data:application/octet-stream," + encodeURIComponent(json);
-    a.download = keepScores ? `${courseTitle}.txt` : `${courseTitle}.template.txt`;
+    a.href = "data:application/octet-stream," + encodeURIComponent(JSON.stringify(data, undefined, 4));
+    a.download = keepScores ? `${course.title}.txt` : `${course.title}.template.txt`;
     a.click();
     setExportOpen(false);
-  }
+  };
 
-  function deleteCourse() {
+  const deleteCourse = () => {
     stop();
     StorageAPI.deleteCourse(title, loggedIn)
       .then(() => {
         replaceCourse(title, null);
-        toast(`Deleted "${courseTitle}".`);
+        toast(`Deleted "${course.title}".`);
         navigate("/courses", { replace: true });
       })
       .catch((err: Error) => toast(err.message, "error"));
-  }
+  };
 
   const shownTitleError = titleDraftError || titleError;
 
@@ -220,7 +203,7 @@ export default function Course({ title }: { title: string }) {
                 onKeyDown={(e) => {
                   if (e.key === "Enter") e.currentTarget.blur();
                   if (e.key === "Escape") {
-                    setTitleDraft(courseTitle);
+                    setTitleDraft(course.title);
                     setTitleDraftError("");
                   }
                 }}
@@ -269,19 +252,19 @@ export default function Course({ title }: { title: string }) {
         <SummaryCards
           score={shownScore}
           scoreText={scoreText}
-          cappedNote={rawScore !== null && rawScore > 100 && !!gradeData.capped}
-          desiredScore={desiredScore}
-          onDesiredScoreChange={setDesiredScore}
+          cappedNote={rawScore !== null && rawScore > 100 && root.capped}
+          target={target}
+          onTargetChange={(value) => update({ target: value })}
           graded={graded}
           total={total}
         />
 
-        <GoalPanel root={gradeData} target={desiredScore} graded={graded} total={total} />
+        <GoalPanel root={root} target={target} need={need} graded={graded} total={total} />
 
         <div className={styles.workArea}>
           <div className={styles.tableCol}>
             <GradeTable
-              root={gradeData}
+              root={root}
               collapsed={collapsed}
               onToggleCollapsed={(id) =>
                 setCollapsed((prev) => {
@@ -291,15 +274,12 @@ export default function Course({ title }: { title: string }) {
                   return next;
                 })
               }
-              onSetAllCollapsed={(collapse) => {
-                if (!collapse) return setCollapsed(new Set());
-                const ids = new Set<number>();
-                (gradeData.children ?? []).forEach((c) => c.children && c.id !== undefined && ids.add(c.id));
-                setCollapsed(ids);
-              }}
+              onSetAllCollapsed={(collapse) =>
+                setCollapsed(collapse ? new Set(root.children.filter((c) => c.kind === "group").map((c) => c.id)) : new Set())
+              }
               selectedPath={selectedPath}
               onSelect={select}
-              onChange={(root) => setGradeData(root)}
+              onChange={(newRoot) => update({ root: newRoot })}
               need={need}
               onAddItem={addItem}
               onAddCategory={addCategory}
@@ -309,7 +289,7 @@ export default function Course({ title }: { title: string }) {
             </p>
           </div>
           <SettingsPanel
-            root={gradeData}
+            root={root}
             path={panelPath}
             onChange={change}
             onDelete={removeNode}
@@ -318,7 +298,7 @@ export default function Course({ title }: { title: string }) {
           />
         </div>
 
-        <WhatIf desiredScore={desiredScore} gradeData={gradeData} whatIfData={whatIfData} setWhatIfData={setWhatIfData} />
+        <WhatIf root={root} target={target} settings={course.whatIf} onSettingsChange={(whatIf) => update({ whatIf })} />
       </main>
 
       <Dialog
@@ -336,7 +316,7 @@ export default function Course({ title }: { title: string }) {
           </>
         }
       >
-        <p>Download "{courseTitle}" as a file you can import later or share. A template keeps the categories and weights but leaves out your scores.</p>
+        <p>Download "{course.title}" as a file you can import later or share. A template keeps the categories and weights but leaves out your scores.</p>
       </Dialog>
 
       <Dialog
@@ -349,7 +329,7 @@ export default function Course({ title }: { title: string }) {
               Cancel
             </button>
             <button className="btn btnDanger" onClick={deleteCourse}>
-              Delete "{courseTitle}"
+              Delete "{course.title}"
             </button>
           </>
         }

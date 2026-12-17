@@ -22,7 +22,3 @@ export function swapInArray<T>(array: T[], idx1: number, idx2: number): T[] {
   arrayCopy[idx2] = array[idx1];
   return arrayCopy;
 }
-
-export function countInArray<T>(array: T[], predicate: (item: T) => boolean): number {
-  return array.reduce((total, current) => (predicate(current) ? total + 1 : total), 0);
-}

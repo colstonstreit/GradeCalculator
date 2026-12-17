@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import StorageAPI from "../lib/storageAPI";
-import { addIDs, cleanUpBeforeSaving } from "../lib/scoreUtil";
+import { normalizeCourse } from "../lib/courseFormat";
 import type { Course } from "../types";
 import { useToast } from "../components/Toast";
 
@@ -58,32 +58,21 @@ export function CoursesProvider({ loggedIn, children }: { loggedIn: boolean; chi
 
   const importCourse = useCallback(
     async (fileText: string) => {
-      let parsed: Course;
+      let imported: Course;
       try {
-        parsed = JSON.parse(fileText);
+        imported = normalizeCourse(JSON.parse(fileText));
       } catch {
-        throw new Error("That file isn't a course export.");
-      }
-      if (!parsed || typeof parsed.title !== "string" || !parsed.root) {
         throw new Error("That file isn't a course export.");
       }
 
       // Pick a free name, e.g. "CS 2110 (2)"
       const taken = new Set(courses.map((c) => c.title));
-      let title = parsed.title.trim() || "Imported course";
-      for (let n = 2; taken.has(title); n++) title = `${parsed.title.trim()} (${n})`;
+      const base = imported.title.trim() || "Imported course";
+      let title = base;
+      for (let n = 2; taken.has(title); n++) title = `${base} (${n})`;
 
       await StorageAPI.createCourse(title, loggedIn);
-      await StorageAPI.updateCourse(
-        title,
-        {
-          title,
-          root: cleanUpBeforeSaving(addIDs(parsed.root)),
-          desiredScore: parsed.desiredScore ?? 90,
-          whatIfData: parsed.whatIfData ?? null,
-        },
-        loggedIn
-      );
+      await StorageAPI.updateCourse(title, { ...imported, title }, loggedIn);
       await refresh();
       return title;
     },

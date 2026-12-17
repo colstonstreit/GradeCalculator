@@ -1,139 +1,74 @@
-import type { Category } from "../types";
+import type { GradeNode, Group, Item } from "../types";
 
-let lastID = 1;
-export function newID(): number {
-  return lastID++;
-}
+/** Assumed scores (in %) for ungraded items, by item name. Used by the What-if chart and the target calculation. */
+export type Env = Record<string, number>;
 
-export function newCategory(
-  initial: Category = {
-    name: "",
-    weight: 1,
-    pointsNum: null,
-    pointsDenom: 100,
-  }
-): Category {
-  const id = newID();
-  return {
-    ...initial,
-    id: id,
-  };
-}
-
-export function calculateScore(
-  categoryObj: Category,
-  doCap: boolean = true,
-  env: Record<string, number> = {}
-): number | null {
-  function calculateScoreHelper(obj: Category, doCap: boolean, env: Record<string, number>): number | null {
-    const pointsNum = obj.pointsNum ?? obj.score ?? null;
-    const pointsDenom = obj.pointsDenom ?? 100;
-
-    const score = pointsNum !== null ? (pointsNum / pointsDenom) * 100 : null;
-
-    // If leaf node, just return score
-    if (obj.children === undefined) {
-      if (score === null && obj.name in env) {
-        return env[obj.name];
-      }
-      return score;
-    }
-
-    // Otherwise, must compute score from children
-    let totalWeight = 0;
-    let totalSum = 0;
-
-    const children =
-      obj.dropCount !== undefined && obj.dropCount > 0
-        ? markChildrenToBeDropped(obj.children, obj.dropCount, doCap, env).filter((c) => !c.isDropped)
-        : obj.children;
-
-    for (const child of children) {
-      const score = calculateScoreHelper(child, doCap, env);
-      if (score !== null) {
-        // A null weight counts as 0 here, as it always has in plain JS
-        if (!child.isBonus) {
-          totalWeight += child.weight as number;
-        }
-        totalSum += (child.weight as number) * score;
-      }
-    }
-    if (totalWeight === 0) return null;
-
-    const computedScore = totalSum / totalWeight;
-    if (obj.capped && computedScore > 100 && doCap) return 100;
-    return computedScore;
+/**
+ * A node's score in %, or null if nothing in it is graded.
+ * Items use their points; ungraded items use `env` if it has a score for them.
+ * Groups take the weighted average of their scored children: dropped children are left out,
+ * and bonus children add points without adding to the total weight.
+ * With `doCap` off, no group in the tree stops at 100%.
+ */
+export function calculateScore(node: GradeNode, doCap = true, env: Env = {}): number | null {
+  if (node.kind === "item") {
+    if (node.earned !== null) return (node.earned / node.possible) * 100;
+    return Object.hasOwn(env, node.name) ? env[node.name] : null;
   }
 
-  const rawScore = calculateScoreHelper(categoryObj, doCap, env);
-  if (rawScore === null) return null;
-  if (categoryObj.capped && rawScore > 100 && doCap) return 100;
-  return rawScore;
-}
-
-export function addIDs(categoryObj: Category): Category {
-  if (categoryObj.id === undefined) {
-    categoryObj.id = newID();
+  const dropped = droppedIds(node, doCap, env);
+  let totalWeight = 0;
+  let totalPoints = 0;
+  for (const child of node.children) {
+    if (dropped.has(child.id)) continue;
+    const score = calculateScore(child, doCap, env);
+    if (score === null) continue;
+    if (!child.isBonus) totalWeight += child.weight;
+    totalPoints += child.weight * score;
   }
-  if (categoryObj.children !== undefined) {
-    categoryObj.children = categoryObj.children.map((child) => addIDs(child));
-  }
-  return categoryObj;
+  if (totalWeight === 0) return null;
+
+  const score = totalPoints / totalWeight;
+  return doCap && node.capped ? Math.min(score, 100) : score;
 }
 
-export function cleanUpBeforeSaving(categoryObj: Category): Category {
-  delete categoryObj.id;
-  if (categoryObj.children === undefined) {
-    delete categoryObj.capped;
-    delete categoryObj.dropCount;
-    delete categoryObj.childrenWeightMode;
-    if (categoryObj.pointsDenom === undefined) categoryObj.pointsDenom = 100;
-    categoryObj.pointsNum ??= categoryObj.score ?? null;
-    delete categoryObj.score;
-  } else {
-    delete categoryObj.pointsNum;
-    delete categoryObj.pointsDenom;
-    delete categoryObj.score;
-    categoryObj.children = categoryObj.children.map((child) => cleanUpBeforeSaving(child));
-  }
-  delete categoryObj.isDropped;
-
-  return categoryObj;
+/** The score to show for a node: only the node's own cap applies, so a capped group shows 100% but its parts show their real scores. */
+export function displayScore(node: GradeNode): number | null {
+  const raw = calculateScore(node, false);
+  if (raw === null || node.kind === "item" || !node.capped) return raw;
+  return Math.min(raw, 100);
 }
 
-export function markChildrenToBeDropped(
-  childrenArray: Category[],
-  numToDrop: number,
-  doCap: boolean = true,
-  env: Record<string, number> = {}
-): Category[] {
-  const scored = childrenArray
-    .map((c, idx) => ({ ...c, score: calculateScore(c, doCap, env), idx }))
-    .filter((c) => !c.isBonus && c.weight !== null && c.score !== null);
-
-  const sorted = scored.sort((left, right) => (left.score as number) - (right.score as number));
-  const idxsToDrop = sorted.filter((_c, idx) => idx < numToDrop).map((c) => c.idx);
-
-  return childrenArray.map((c, idx) => ({ ...c, isDropped: idxsToDrop.includes(idx) }));
+/** The ids of the children a group leaves out of its average: its `dropCount` lowest-scoring graded, non-bonus children. */
+export function droppedIds(group: Group, doCap = true, env: Env = {}): Set<number> {
+  if (group.dropCount <= 0) return new Set();
+  const scored = group.children
+    .filter((child) => !child.isBonus && child.weight > 0)
+    .map((child) => ({ id: child.id, score: calculateScore(child, doCap, env) }))
+    .filter((c): c is { id: number; score: number } => c.score !== null)
+    .sort((a, b) => a.score - b.score);
+  return new Set(scored.slice(0, group.dropCount).map((c) => c.id));
 }
 
-export function extractUnknowns(data: Category): Category[] {
-  if (!data.name || !data.weight) return [];
-  if (data.children === undefined) return data.pointsNum === null ? [data] : [];
-  return data.children.reduce<Category[]>((total, child) => [...total, ...extractUnknowns(child)], []);
+/** Every item that counts toward the grade. Unnamed or zero-weight nodes, and everything inside them, don't count. */
+function countedItems(node: GradeNode): Item[] {
+  if (!node.name || node.weight === 0) return [];
+  return node.kind === "item" ? [node] : node.children.flatMap(countedItems);
 }
 
-export function extractKnowns(data: Category): Category[] {
-  if (!data.name || !data.weight) return [];
-  if (data.children === undefined) return data.pointsNum !== null ? [data] : [];
-  return data.children.reduce<Category[]>((total, child) => [...total, ...extractKnowns(child)], []);
+export function gradedItems(root: GradeNode): Item[] {
+  return countedItems(root).filter((item) => item.earned !== null);
 }
 
-export function round(number: number, decimals: number = 2): number {
+export function ungradedItems(root: GradeNode): Item[] {
+  return countedItems(root).filter((item) => item.earned === null);
+}
+
+export function round(number: number, decimals = 2): number {
   return Math.round(number * 10 ** decimals) / 10 ** decimals;
 }
 
-export function floor(number: number, decimals: number = 2): number {
+export function floor(number: number, decimals = 2): number {
   return Math.floor(number * 10 ** decimals) / 10 ** decimals;
 }
 
@@ -145,20 +80,20 @@ export type RequiredAverage =
 
 /**
  * The single score (in %) that, if earned on every ungraded item, brings the course to `target`.
- * Uses the same env mechanism as the What-If chart, so drops, caps and bonuses are respected.
+ * Uses the same env mechanism as the What-if chart, so drops, caps and bonuses are respected.
  */
-export function requiredAverage(root: Category, target: number | null): RequiredAverage | null {
-  if (target === null || isNaN(target)) return null;
-  const unknownNames = [...new Set(extractUnknowns(root).map((u) => u.name))];
-  if (unknownNames.length === 0) return { status: "none-left", count: 0 };
+export function requiredAverage(root: Group, target: number | null): RequiredAverage | null {
+  if (target === null) return null;
+  const names = [...new Set(ungradedItems(root).map((item) => item.name))];
+  if (names.length === 0) return { status: "none-left", count: 0 };
 
-  const count = unknownNames.length;
-  const scoreWith = (v: number) =>
-    calculateScore(root, true, Object.fromEntries(unknownNames.map((name) => [name, v]))) ?? 0;
+  const count = names.length;
+  const scoreWith = (value: number) => calculateScore(root, true, Object.fromEntries(names.map((name) => [name, value]))) ?? 0;
 
   if (scoreWith(0) >= target) return { status: "secured", count };
   if (scoreWith(100) < target) return { status: "unreachable", count };
 
+  // Binary search for the lowest score that reaches the target
   let low = 0;
   let high = 100;
   for (let i = 0; i < 40; i++) {
@@ -167,6 +102,11 @@ export function requiredAverage(root: Category, target: number | null): Required
     else low = mid;
   }
   return { status: "needed", value: high, count };
+}
+
+/** A needed score rounded up to one decimal, so reaching the shown number always reaches the target. */
+export function formatNeeded(value: number): string {
+  return (Math.ceil(value * 10 - 1e-9) / 10).toFixed(1);
 }
 
 export interface Contribution {
@@ -179,23 +119,20 @@ export interface Contribution {
  * How many of the current grade's points each top-level category contributes.
  * The points sum to the (uncapped) current grade; `lost` is what's left of 100.
  */
-export function categoryContributions(root: Category): { parts: Contribution[]; total: number; lost: number } {
-  const children = root.children ?? [];
-  const marked =
-    root.dropCount !== undefined && root.dropCount > 0 ? markChildrenToBeDropped(children, root.dropCount) : children;
+export function categoryContributions(root: Group): { parts: Contribution[]; total: number; lost: number } {
+  const dropped = droppedIds(root);
+  const scored = root.children
+    .filter((child) => !dropped.has(child.id) && child.name && child.weight > 0)
+    .map((child) => ({ child, score: calculateScore(child) }))
+    .filter((c): c is { child: GradeNode; score: number } => c.score !== null);
 
-  const scored = marked
-    .filter((c) => !c.isDropped && c.name && c.weight)
-    .map((c) => ({ child: c, score: calculateScore(c, true) }))
-    .filter((c): c is { child: Category; score: number } => c.score !== null);
-
-  const totalWeight = scored.reduce((sum, { child }) => sum + (child.isBonus ? 0 : (child.weight as number)), 0);
+  const totalWeight = scored.reduce((sum, { child }) => sum + (child.isBonus ? 0 : child.weight), 0);
   if (totalWeight === 0) return { parts: [], total: 0, lost: 100 };
 
   const parts = scored.map(({ child, score }) => ({
     name: child.name,
-    points: ((child.weight as number) * score) / totalWeight,
-    isBonus: !!child.isBonus,
+    points: (child.weight * score) / totalWeight,
+    isBonus: child.isBonus,
   }));
   const total = parts.reduce((sum, p) => sum + p.points, 0);
   return { parts, total, lost: Math.max(0, 100 - total) };

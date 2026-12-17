@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import type { GradeNode } from "../types";
+import { calculateScore, ungradedItems } from "./scoreUtil";
+import { deleteNode, getAt, moveNode, setPossible, setWeightMode, toggleBonus } from "./treeUtil";
+import * as fx from "./testFixtures";
+import { load } from "./testFixtures";
+
+const childNames = (node: GradeNode | undefined) => (node?.kind === "group" ? node.children.map((c) => c.name) : []);
+
+describe("deleteNode", () => {
+  it("removes an item", () => {
+    const result = deleteNode(load(fx.customWeights), [1]);
+    if (!result.ok) throw new Error(result.error);
+    expect(childNames(result.root)).toEqual(["Homework", "Final"]);
+  });
+
+  it("turns a group back into an ungraded item when its last item is deleted", () => {
+    const result = deleteNode(load(fx.singleChildGroup), [0, 0]);
+    if (!result.ok) throw new Error(result.error);
+    expect(ungradedItems(result.root).map((n) => n.name)).toEqual(["Labs", "Exam"]);
+    expect(getAt(result.root, [0])?.weight).toBe(40);
+  });
+
+  it("refuses to delete the only non-bonus item in a group", () => {
+    expect(deleteNode(load(fx.onlyOneNonBonus), [0, 0])).toHaveProperty("error");
+  });
+
+  it("refuses to delete the course's last category", () => {
+    expect(deleteNode(load(fx.onlyOneNonBonus), [0])).toHaveProperty("error");
+  });
+});
+
+describe("moveNode", () => {
+  it("swaps with a neighbour and returns the new path", () => {
+    const result = moveNode(load(fx.customWeights), [0], 1);
+    expect(result?.path).toEqual([1]);
+    expect(childNames(result?.root)).toEqual(["Midterm", "Homework", "Final"]);
+  });
+
+  it("does nothing past either end", () => {
+    expect(moveNode(load(fx.customWeights), [0], -1)).toBeNull();
+    expect(moveNode(load(fx.customWeights), [2], 1)).toBeNull();
+  });
+});
+
+describe("setWeightMode", () => {
+  it("resets weights to equal, then back to points possible", () => {
+    const equal = setWeightMode(load(fx.pointBased), [], "equal");
+    expect(calculateScore(equal)).toBeCloseTo(82.5, 6); // (90 + 75) / 2
+    expect(calculateScore(setWeightMode(equal, [], "points"))).toBeCloseTo(78, 6);
+  });
+});
+
+describe("toggleBonus", () => {
+  it("makes an item bonus, and restores its equal weight when undone", () => {
+    const asBonus = toggleBonus(load(fx.equalPair), [1]);
+    expect(calculateScore(asBonus)).toBeCloseTo(140, 6); // 50 + 90 bonus
+    expect(calculateScore(toggleBonus(asBonus, [1]))).toBeCloseTo(70, 6);
+  });
+
+  it("restores the points-possible weight in a point-based group", () => {
+    const asBonus = toggleBonus(load(fx.pointBased), [0]);
+    expect(getAt(toggleBonus(asBonus, [0]), [0])?.weight).toBe(10);
+  });
+});
+
+describe("setPossible", () => {
+  it("keeps the weight equal to points possible in a point-based group", () => {
+    const root = setPossible(load(fx.pointBased), [1], 50);
+    expect(getAt(root, [1])?.weight).toBe(50);
+    expect(calculateScore(root)).toBeCloseTo(65, 6); // (9 + 30) / (10 + 50)
+  });
+});

@@ -1,60 +1,56 @@
 import { useRef, type KeyboardEvent } from "react";
-import type { Category } from "../../types";
-import { calculateScore, floor, markChildrenToBeDropped, type RequiredAverage } from "../../lib/scoreUtil";
-import { WeightModes, isWeightLocked, samePath, setFields, setPointsDenom, type Path } from "../../lib/treeUtil";
-import SmartInput, { nameRegex, numRegex } from "../SmartInput";
+import type { GradeNode, Group } from "../../types";
+import { displayScore, droppedIds, floor, formatNeeded, type RequiredAverage } from "../../lib/scoreUtil";
+import { isWeightLocked, samePath, setEarned, setFields, setPossible, type Path } from "../../lib/treeUtil";
+import { NumberInput, TextInput, nameRegex } from "../Inputs";
 import { ChevronDownIcon, ChevronRightIcon, MoreIcon } from "../Icons";
 import styles from "./GradeTable.module.css";
 
 interface Row {
-  node: Category;
+  node: GradeNode;
   path: Path;
   depth: number;
   isDropped: boolean;
 }
 
-function buildRows(root: Category, collapsed: Set<number>): Row[] {
+/** Every visible row, depth first. Children of collapsed groups are skipped. */
+function buildRows(root: Group, collapsed: Set<number>): Row[] {
   const rows: Row[] = [];
-  function walk(node: Category, path: Path, depth: number) {
-    const children = node.children ?? [];
-    const marked = node.dropCount && node.dropCount > 0 ? markChildrenToBeDropped(children, node.dropCount) : children;
-    marked.forEach((child, idx) => {
+  function walk(group: Group, path: Path, depth: number) {
+    const dropped = droppedIds(group);
+    group.children.forEach((child, idx) => {
       const childPath = [...path, idx];
-      // Use the real child (marked copies lose nothing but keep identity simple)
-      rows.push({ node: children[idx], path: childPath, depth, isDropped: !!child.isDropped });
-      if (children[idx].children && !collapsed.has(children[idx].id!)) walk(children[idx], childPath, depth + 1);
+      rows.push({ node: child, path: childPath, depth, isDropped: dropped.has(child.id) });
+      if (child.kind === "group" && !collapsed.has(child.id)) walk(child, childPath, depth + 1);
     });
   }
   walk(root, [], 0);
   return rows;
 }
 
-export function scoreTextFor(node: Category): string {
-  const raw = calculateScore(node, false);
-  if (raw === null) return "—";
-  if (node.children && raw > 100 && node.capped) return "100%";
-  return `${floor(raw)}%`;
+function scoreTextFor(node: GradeNode): string {
+  const score = displayScore(node);
+  return score === null ? "—" : `${floor(score)}%`;
 }
 
-function subtitleFor(node: Category): string {
+function subtitleFor(group: Group): string {
   const bits: string[] = [];
-  const mode = node.childrenWeightMode ?? WeightModes.CUSTOMIZABLE;
-  if (mode === WeightModes.FORCED_EQUAL) bits.push("equal");
-  if (mode === WeightModes.POINT_BASED) bits.push("by points");
-  if (node.dropCount) bits.push(`drop ${node.dropCount}`);
-  if (node.capped) bits.push("capped");
-  bits.push(`${node.children!.length} ${node.children!.length === 1 ? "item" : "items"}`);
+  if (group.weightMode === "equal") bits.push("equal");
+  if (group.weightMode === "points") bits.push("by points");
+  if (group.dropCount > 0) bits.push(`drop ${group.dropCount}`);
+  if (group.capped) bits.push("capped");
+  bits.push(`${group.children.length} ${group.children.length === 1 ? "item" : "items"}`);
   return bits.join(" · ");
 }
 
 interface GradeTableProps {
-  root: Category;
+  root: Group;
   collapsed: Set<number>;
   onToggleCollapsed: (id: number) => void;
   onSetAllCollapsed: (collapse: boolean) => void;
   selectedPath: Path | null;
   onSelect: (path: Path, openSheet?: boolean) => void;
-  onChange: (root: Category) => void;
+  onChange: (root: Group) => void;
   need: RequiredAverage | null;
   onAddItem: () => void;
   onAddCategory: () => void;
@@ -75,7 +71,7 @@ export default function GradeTable({
   const tableRef = useRef<HTMLDivElement>(null);
   const rows = buildRows(root, collapsed);
   const anyCollapsed = collapsed.size > 0;
-  const needText = need?.status === "needed" ? `need ${(Math.ceil(need.value * 10 - 1e-9) / 10).toFixed(1)}%` : null;
+  const needText = need?.status === "needed" ? `need ${formatNeeded(need.value)}%` : null;
 
   // Enter moves to the same column in the next row (Tab keeps its normal order)
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -129,11 +125,10 @@ export default function GradeTable({
         </div>
 
         {rows.map(({ node, path, depth, isDropped }) => {
-          const isLeaf = node.children === undefined;
           const selected = samePath(selectedPath, path);
           const locked = isWeightLocked(root, path);
-          const isCollapsed = !isLeaf && collapsed.has(node.id!);
-          const ungraded = isLeaf && calculateScore(node, false) === null;
+          const isCollapsed = node.kind === "group" && collapsed.has(node.id);
+          const ungraded = node.kind === "item" && node.earned === null;
           const score = scoreTextFor(node);
           const label = node.name || "Untitled";
 
@@ -144,7 +139,7 @@ export default function GradeTable({
               role="row"
               className={[
                 styles.row,
-                isLeaf ? styles.item : styles.category,
+                node.kind === "item" ? styles.item : styles.category,
                 selected ? styles.selected : "",
                 isDropped ? styles.dropped : "",
               ].join(" ")}
@@ -154,36 +149,32 @@ export default function GradeTable({
               }}
             >
               <div role="cell" className={styles.nameCell}>
-                {isLeaf ? (
+                {node.kind === "item" ? (
                   <span className={styles.chevronSpacer} />
                 ) : (
                   <button
                     className={styles.chevron}
                     aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${label}`}
                     aria-expanded={!isCollapsed}
-                    onClick={() => onToggleCollapsed(node.id!)}
+                    onClick={() => onToggleCollapsed(node.id)}
                   >
                     {isCollapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />}
                   </button>
                 )}
                 <div className={styles.nameStack}>
-                  <SmartInput
+                  <TextInput
                     className={styles.nameInput}
                     regex={nameRegex}
-                    initValue={node.name}
-                    placeholder={isLeaf ? "Item name" : "Category name"}
+                    value={node.name}
+                    placeholder={node.kind === "item" ? "Item name" : "Category name"}
                     aria-label="Name"
                     data-col="name"
-                    handleUpdate={(v) => onChange(setFields(root, path, { name: v as string }))}
+                    onChange={(name) => onChange(setFields(root, path, { name }))}
                   />
                   <span className={styles.meta}>
-                    {!isLeaf && <span className={styles.desktopMeta}>{subtitleFor(node)}</span>}
+                    {node.kind === "group" && <span className={styles.desktopMeta}>{subtitleFor(node)}</span>}
                     <span className={styles.mobileMeta}>
-                      {isLeaf
-                        ? ungraded
-                          ? needText ?? "not graded"
-                          : score
-                        : `${score} · weight ${node.weight ?? 0}`}
+                      {node.kind === "group" ? `${score} · weight ${node.weight}` : ungraded ? (needText ?? "not graded") : score}
                     </span>
                     {isDropped && <span className={styles.tag}>dropped</span>}
                     {node.isBonus && <span className={`${styles.tag} ${styles.bonusTag}`}>bonus</span>}
@@ -194,48 +185,43 @@ export default function GradeTable({
               <div role="cell" className={`${styles.num} ${styles.weightCell}`}>
                 {locked ? (
                   <span className={styles.lockedWeight} title="Set by the category's weighting">
-                    {node.weight ?? 0}
+                    {node.weight}
                   </span>
                 ) : (
-                  <SmartInput
+                  <NumberInput
                     className={styles.numInput}
-                    regex={numRegex}
-                    numeric
-                    initValue={node.weight}
+                    value={node.weight}
                     aria-label={`Weight of ${label}`}
                     data-col="weight"
-                    handleUpdate={(v) => onChange(setFields(root, path, { weight: v as number | null }))}
+                    onChange={(weight) => onChange(setFields(root, path, { weight }))}
                   />
                 )}
               </div>
 
-              {isLeaf ? (
+              {node.kind === "item" ? (
                 <>
                   <div role="cell" className={`${styles.num} ${styles.earnedCell}`}>
-                    <SmartInput
+                    <NumberInput
+                      allowEmpty
                       className={styles.numInput}
-                      regex={numRegex}
-                      numeric
-                      initValue={node.pointsNum ?? node.score ?? null}
+                      value={node.earned}
                       placeholder="—"
                       aria-label={`Points earned on ${label}`}
                       data-col="earned"
-                      handleUpdate={(v) => onChange(setFields(root, path, { pointsNum: v as number | null }))}
+                      onChange={(earned) => onChange(setEarned(root, path, earned))}
                     />
                   </div>
                   <div role="cell" className={`${styles.num} ${styles.outOfCell}`}>
                     <span className={styles.slash} aria-hidden="true">
                       /
                     </span>
-                    <SmartInput
+                    <NumberInput
                       className={styles.numInput}
-                      regex={numRegex}
-                      numeric
-                      initValue={node.pointsDenom ?? 100}
+                      value={node.possible}
                       placeholder="100"
                       aria-label={`Points possible on ${label}`}
                       data-col="outOf"
-                      handleUpdate={(v) => onChange(setPointsDenom(root, path, v as number | null))}
+                      onChange={(possible) => onChange(setPossible(root, path, possible))}
                     />
                   </div>
                 </>

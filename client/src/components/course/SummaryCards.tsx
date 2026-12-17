@@ -1,4 +1,4 @@
-import SmartInput, { numRegex } from "../SmartInput";
+import { NumberInput } from "../Inputs";
 import styles from "./SummaryCards.module.css";
 
 interface SummaryCardsProps {
@@ -6,8 +6,8 @@ interface SummaryCardsProps {
   score: number | null;
   scoreText: string;
   cappedNote: boolean;
-  desiredScore: number | null;
-  onDesiredScoreChange: (value: number | null) => void;
+  target: number | null;
+  onTargetChange: (value: number | null) => void;
   graded: number;
   total: number;
 }
@@ -16,13 +16,13 @@ export default function SummaryCards({
   score,
   scoreText,
   cappedNote,
-  desiredScore,
-  onDesiredScoreChange,
+  target,
+  onTargetChange,
   graded,
   total,
 }: SummaryCardsProps) {
   const ring = Math.max(0, Math.min(100, score ?? 0));
-  const onTrack = score !== null && desiredScore !== null ? score >= desiredScore : null;
+  const onTrack = score !== null && target !== null ? score >= target : null;
 
   return (
     <div className={styles.grid}>
@@ -56,14 +56,13 @@ export default function SummaryCards({
         </label>
         <div className={styles.targetRow}>
           <span className={styles.targetInputWrap}>
-            <SmartInput
+            <NumberInput
+              allowEmpty
               id="targetGrade"
               className={`input ${styles.targetInput}`}
-              regex={numRegex}
-              numeric
-              initValue={desiredScore}
+              value={target}
               placeholder="—"
-              handleUpdate={(v) => onDesiredScoreChange(v as number | null)}
+              onChange={onTargetChange}
             />
             %
           </span>

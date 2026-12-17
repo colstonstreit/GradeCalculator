@@ -1,5 +1,5 @@
-import type { Category } from "../../types";
-import { categoryContributions, floor, requiredAverage } from "../../lib/scoreUtil";
+import type { Group } from "../../types";
+import { categoryContributions, floor, formatNeeded, type RequiredAverage } from "../../lib/scoreUtil";
 import styles from "./GoalPanel.module.css";
 
 const SEGMENT_COLORS = [
@@ -15,8 +15,7 @@ function plural(n: number, word: string) {
   return `${n} ungraded ${word}${n === 1 ? "" : "s"}`;
 }
 
-export function GoalSentence({ root, target }: { root: Category; target: number | null }) {
-  const need = requiredAverage(root, target);
+export function GoalSentence({ need, target }: { need: RequiredAverage | null; target: number | null }) {
   if (!need || target === null) return <p className={styles.sentence}>Set a target grade to see what you need on the rest.</p>;
   const t = <b>{floor(target, 2)}%</b>;
   switch (need.status) {
@@ -37,17 +36,17 @@ export function GoalSentence({ root, target }: { root: Category; target: number 
     case "needed":
       return (
         <p className={styles.sentence}>
-          To hit {t}, you need an average of <b className={styles.need}>{(Math.ceil(need.value * 10 - 1e-9) / 10).toFixed(1)}%</b> on the{" "}
+          To hit {t}, you need an average of <b className={styles.need}>{formatNeeded(need.value)}%</b> on the{" "}
           <b>{need.count}</b> ungraded {need.count === 1 ? "item" : "items"}.
         </p>
       );
   }
 }
 
-export function BreakdownBar({ root, target, compact = false }: { root: Category; target: number | null; compact?: boolean }) {
+export function BreakdownBar({ root, target, compact = false }: { root: Group; target: number | null; compact?: boolean }) {
   const { parts, total, lost } = categoryContributions(root);
   const scale = Math.max(100, total);
-  const markerLeft = target !== null && target >= 0 ? Math.min(100, (target / scale) * 100) : null;
+  const markerLeft = target !== null ? Math.min(100, (target / scale) * 100) : null;
 
   if (parts.length === 0) {
     return <p className={styles.empty}>The breakdown appears once something is graded.</p>;
@@ -91,11 +90,11 @@ export function BreakdownBar({ root, target, compact = false }: { root: Category
           </li>
         )}
       </ul>
-      {markerLeft !== null && !compact && (
+      {target !== null && markerLeft !== null && !compact && (
         <div className={styles.scale}>
           <span>0</span>
           <span className={styles.targetLabel} style={{ left: `${markerLeft}%` }}>
-            target {floor(target!, 2)}
+            target {floor(target, 2)}
           </span>
           <span>{scale === 100 ? 100 : floor(scale, 1)}</span>
         </div>
@@ -105,16 +104,18 @@ export function BreakdownBar({ root, target, compact = false }: { root: Category
 }
 
 interface GoalPanelProps {
-  root: Category;
+  root: Group;
   target: number | null;
+  /** From requiredAverage(root, target); the course page already has it. */
+  need: RequiredAverage | null;
   graded: number;
   total: number;
 }
 
-export default function GoalPanel({ root, target, graded, total }: GoalPanelProps) {
+export default function GoalPanel({ root, target, need, graded, total }: GoalPanelProps) {
   return (
     <section className={`card ${styles.panel}`} aria-label="Goal and grade breakdown">
-      <GoalSentence root={root} target={target} />
+      <GoalSentence need={need} target={target} />
       <div>
         <div className={styles.barHead}>
           <h2>Where your grade comes from</h2>

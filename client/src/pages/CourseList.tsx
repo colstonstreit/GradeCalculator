@@ -32,9 +32,9 @@ export default function CourseList() {
                 </div>
                 <div className={styles.meta}>
                   {s.graded} of {s.total} graded
-                  {course.desiredScore !== null && <> · target {course.desiredScore}%</>}
+                  {course.target !== null && <> · target {course.target}%</>}
                 </div>
-                <BreakdownBar root={course.root} target={course.desiredScore} compact />
+                <BreakdownBar root={course.root} target={course.target} compact />
               </Link>
             );
           })}

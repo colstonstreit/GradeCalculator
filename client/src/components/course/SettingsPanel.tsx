@@ -1,37 +1,39 @@
 import { useEffect, useState } from "react";
-import type { Category, ChildrenWeightMode } from "../../types";
+import type { Group, WeightMode } from "../../types";
 import {
   MAX_DEPTH,
-  WeightModes,
-  addChildren,
+  addItems,
+  appendChildren,
   getAt,
+  getGroupAt,
   isWeightLocked,
   modeOf,
   moveNode,
   setFields,
+  setGroupFields,
   setWeightMode,
   toggleBonus,
   type Path,
 } from "../../lib/treeUtil";
-import { newCategory } from "../../lib/scoreUtil";
-import SmartInput, { nameRegex, numRegex } from "../SmartInput";
+import { newGroup, newItem } from "../../lib/nodes";
+import { NumberInput, TextInput, nameRegex } from "../Inputs";
 import { ArrowDownIcon, ArrowUpIcon, TrashIcon } from "../Icons";
 import styles from "./SettingsPanel.module.css";
 
 interface SettingsPanelProps {
-  root: Category;
+  root: Group;
   path: Path;
-  onChange: (root: Category, select?: Path) => void;
+  onChange: (root: Group, select?: Path) => void;
   onDelete: (path: Path) => void;
   /** Phones: whether the bottom sheet is showing */
   sheetOpen: boolean;
   onCloseSheet: () => void;
 }
 
-const MODE_OPTIONS: { value: ChildrenWeightMode; label: string }[] = [
-  { value: WeightModes.FORCED_EQUAL, label: "Equally" },
-  { value: WeightModes.CUSTOMIZABLE, label: "Custom" },
-  { value: WeightModes.POINT_BASED, label: "By points" },
+const MODE_OPTIONS: { value: WeightMode; label: string }[] = [
+  { value: "equal", label: "Equally" },
+  { value: "custom", label: "Custom" },
+  { value: "points", label: "By points" },
 ];
 
 export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpen, onCloseSheet }: SettingsPanelProps) {
@@ -54,35 +56,33 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
   if (!node) return null;
 
   const isRoot = path.length === 0;
-  const isLeaf = node.children === undefined;
-  const parent = isRoot ? undefined : getAt(root, path.slice(0, -1));
+  const isLeaf = node.kind === "item";
+  const parent = isRoot ? undefined : getGroupAt(root, path.slice(0, -1));
   const parentName = parent && path.length > 1 ? parent.name || "Untitled" : "the course";
   const canHaveChildren = path.length <= MAX_DEPTH;
   const canHaveSubcategory = path.length < MAX_DEPTH;
-  const mode = node.childrenWeightMode ?? WeightModes.CUSTOMIZABLE;
+  const mode = node.kind === "group" ? node.weightMode : "custom";
+  const childCount = node.kind === "group" ? node.children.length : 0;
   const siblings = parent?.children ?? [];
   const idx = path[path.length - 1];
   const title = isRoot ? "Course settings" : node.name || "Untitled";
 
   const crumbs = path.slice(0, -1).map((_, i) => getAt(root, path.slice(0, i + 1))?.name || "Untitled");
 
-  function addItems() {
+  function addNamedItems() {
     const count = Math.floor(Number(addCount));
     if (!count || count < 1 || count > 50) return;
     const prefix = addPrefix.trim() || "Item";
-    const start = (node!.children?.length ?? 0) + 1;
-    const names = Array.from({ length: count }, (_, i) => `${prefix} ${start + i}`);
-    const result = addChildren(root, path, names);
-    onChange(result.root);
+    const names = Array.from({ length: count }, (_, i) => `${prefix} ${childCount + 1 + i}`);
+    onChange(addItems(root, path, names).root);
     setAddOpen(false);
     setAddPrefix("");
   }
 
   function addSubcategory() {
-    const category = { ...newCategory(), name: "New category", children: [{ ...newCategory(), name: "Item 1" }] };
-    if (mode === WeightModes.POINT_BASED) category.weight = 100;
-    const existing = node!.children ?? [];
-    onChange(setFields(root, path, { score: undefined, children: [...existing, category] }), [...path, existing.length]);
+    const group = newGroup({ name: "New category", weight: mode === "points" ? 100 : 1, children: [newItem({ name: "Item 1" })] });
+    const result = appendChildren(root, path, [group]);
+    onChange(result.root, result.path);
   }
 
   return (
@@ -116,11 +116,11 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
         {!isRoot && (
           <label className={styles.stack}>
             Name
-            <SmartInput
+            <TextInput
               className={`input ${styles.nameInput}`}
               regex={nameRegex}
-              initValue={node.name}
-              handleUpdate={(v) => onChange(setFields(root, path, { name: v as string }))}
+              value={node.name}
+              onChange={(name) => onChange(setFields(root, path, { name }))}
             />
           </label>
         )}
@@ -130,22 +130,19 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
             <span>Weight within {parentName}</span>
             {isWeightLocked(root, path) ? (
               <span className={styles.locked}>
-                {node.weight ?? 0}{" "}
-                <small>({modeOf(root, path) === WeightModes.POINT_BASED ? "= points possible" : "equal weights"})</small>
+                {node.weight} <small>({modeOf(root, path) === "points" ? "= points possible" : "equal weights"})</small>
               </span>
             ) : (
-              <SmartInput
+              <NumberInput
                 className={`input ${styles.numInput}`}
-                regex={numRegex}
-                numeric
-                initValue={node.weight}
-                handleUpdate={(v) => onChange(setFields(root, path, { weight: v as number | null }))}
+                value={node.weight}
+                onChange={(weight) => onChange(setFields(root, path, { weight }))}
               />
             )}
           </label>
         )}
 
-        {!isLeaf && (
+        {node.kind === "group" && (
           <>
             <fieldset className={styles.fieldset}>
               <legend>Items inside are weighted</legend>
@@ -166,18 +163,15 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
             <label className={styles.field}>
               <span>
                 Drop lowest
-                {mode !== WeightModes.FORCED_EQUAL && <small className={styles.hint}>Needs equal weighting</small>}
+                {mode !== "equal" && <small className={styles.hint}>Needs equal weighting</small>}
               </span>
-              <SmartInput
+              <NumberInput
                 className={`input ${styles.numInput}`}
                 regex={/^[0-9]{0,2}$/}
-                numeric
-                disabled={mode !== WeightModes.FORCED_EQUAL}
-                initValue={node.dropCount ?? 0}
-                handleUpdate={(v) => {
-                  const count = v === null ? undefined : Math.ceil(v as number);
-                  onChange(setFields(root, path, { dropCount: count && count > 0 ? count : undefined }));
-                }}
+                inputMode="numeric"
+                disabled={mode !== "equal"}
+                value={node.dropCount}
+                onChange={(dropCount) => onChange(setGroupFields(root, path, { dropCount }))}
               />
             </label>
 
@@ -186,8 +180,8 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
               <input
                 type="checkbox"
                 className={styles.check}
-                checked={!!node.capped}
-                onChange={() => onChange(setFields(root, path, { capped: !node.capped }))}
+                checked={node.capped}
+                onChange={() => onChange(setGroupFields(root, path, { capped: !node.capped }))}
               />
             </label>
           </>
@@ -198,7 +192,7 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
             <span>
               Bonus <small className={styles.hint}>Adds on top without raising the total</small>
             </span>
-            <input type="checkbox" className={styles.check} checked={!!node.isBonus} onChange={() => onChange(toggleBonus(root, path))} />
+            <input type="checkbox" className={styles.check} checked={node.isBonus} onChange={() => onChange(toggleBonus(root, path))} />
           </label>
         )}
 
@@ -209,7 +203,7 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
                 className={styles.addForm}
                 onSubmit={(e) => {
                   e.preventDefault();
-                  addItems();
+                  addNamedItems();
                 }}
               >
                 <label>
@@ -233,8 +227,8 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
                   />
                 </label>
                 <p className={styles.preview}>
-                  Adds “{addPrefix.trim() || "Item"} {(node.children?.length ?? 0) + 1}”
-                  {Number(addCount) > 1 ? ` … “${addPrefix.trim() || "Item"} ${(node.children?.length ?? 0) + Number(addCount)}”` : ""}
+                  Adds “{addPrefix.trim() || "Item"} {childCount + 1}”
+                  {Number(addCount) > 1 ? ` … “${addPrefix.trim() || "Item"} ${childCount + Number(addCount)}”` : ""}
                   {isLeaf ? ` inside ${title}, turning it into a category.` : ""}
                 </p>
                 <div className={styles.row2}>

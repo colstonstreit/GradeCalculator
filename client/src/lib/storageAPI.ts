@@ -1,9 +1,18 @@
-import templateCourse from "./templateCourse";
+import { newCourse } from "./templateCourse";
 import NetworkAPI, { type NetworkError } from "./networkAPI";
+import { normalizeCourse, serializeCourse } from "./courseFormat";
 import type { Course } from "../types";
 
+// Courses are saved in localStorage when logged out, and on the server when logged in.
+// Either way they're read through normalizeCourse and written through serializeCourse.
+
 function readLocalCourses(): Course[] {
-  return JSON.parse(localStorage.getItem("courses") ?? "[]");
+  const saved: unknown = JSON.parse(localStorage.getItem("courses") ?? "[]");
+  return Array.isArray(saved) ? saved.map(normalizeCourse) : [];
+}
+
+function writeLocalCourses(courses: Course[]) {
+  localStorage.setItem("courses", JSON.stringify(courses.map(serializeCourse)));
 }
 
 function createCourse(title: string, loggedIn: boolean): Promise<string> {
@@ -16,13 +25,8 @@ function createCourse(title: string, loggedIn: boolean): Promise<string> {
         return;
       }
 
-      courses.push({
-        title: title,
-        root: templateCourse.root,
-        desiredScore: 90,
-      });
-
-      localStorage.setItem("courses", JSON.stringify(courses));
+      courses.push(newCourse(title));
+      writeLocalCourses(courses);
       resolve("Course created successfully.");
     } else {
       NetworkAPI.post<string>(`/api/courses`, { title })
@@ -44,8 +48,8 @@ function getCourse(title: string, loggedIn: boolean): Promise<Course> {
       }
       resolve(course);
     } else {
-      NetworkAPI.get<Course>(`/api/courses/${title}`)
-        .then(({ data: course }) => resolve(course))
+      NetworkAPI.get<unknown>(`/api/courses/${title}`)
+        .then(({ data }) => resolve(normalizeCourse(data)))
         .catch(({ status, error }: NetworkError) => reject(new Error(`${status} error: ${error.message}`)));
     }
   });
@@ -54,11 +58,10 @@ function getCourse(title: string, loggedIn: boolean): Promise<Course> {
 function getCourses(loggedIn: boolean): Promise<Course[]> {
   return new Promise((resolve, reject) => {
     if (!loggedIn) {
-      const courses = readLocalCourses();
-      resolve(courses);
+      resolve(readLocalCourses());
     } else {
-      NetworkAPI.get<Course[]>(`/api/courses`)
-        .then(({ data: courses }) => resolve(courses))
+      NetworkAPI.get<unknown[]>(`/api/courses`)
+        .then(({ data }) => resolve(data.map(normalizeCourse)))
         .catch(({ status, error }: NetworkError) => reject(new Error(`${status} error: ${error.message}`)));
     }
   });
@@ -81,10 +84,10 @@ function updateCourse(originalTitle: string, newCourse: Course, loggedIn: boolea
       }
 
       courses[idx] = newCourse;
-      localStorage.setItem("courses", JSON.stringify(courses));
+      writeLocalCourses(courses);
       resolve("Course updated successfully.");
     } else {
-      NetworkAPI.put(`/api/courses/${originalTitle}`, newCourse)
+      NetworkAPI.put(`/api/courses/${originalTitle}`, serializeCourse(newCourse))
         .then(() => resolve("Course updated successfully."))
         .catch(({ status, error }: NetworkError) => reject(new Error(`${status} error: ${error.message}`)));
     }
@@ -102,7 +105,7 @@ function deleteCourse(title: string, loggedIn: boolean): Promise<string> {
       }
 
       courses.splice(idx, 1);
-      localStorage.setItem("courses", JSON.stringify(courses));
+      writeLocalCourses(courses);
       resolve("Course deleted successfully.");
     } else {
       NetworkAPI.delete(`/api/courses/${title}`)

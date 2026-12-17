@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StorageAPI from "../lib/storageAPI";
-import createDeepCopy from "../lib/createDeepCopy";
-import { cleanUpBeforeSaving } from "../lib/scoreUtil";
+import { serializeCourse } from "../lib/courseFormat";
 import type { Course } from "../types";
 import useCourses from "./useCourses";
 
 const DEBOUNCE_MS = 900;
 
+/** The course as it will be saved, with the title trimmed. */
 function snapshot(course: Course): Course {
-  const copy = createDeepCopy(course);
-  return { ...copy, title: copy.title.trim(), root: cleanUpBeforeSaving(copy.root) };
+  return { ...course, title: course.title.trim() };
+}
+
+/** Equal for two courses exactly when saving them would store the same thing. */
+function saveKey(course: Course): string {
+  return JSON.stringify(serializeCourse(course));
 }
 
 /**
@@ -40,7 +44,7 @@ export default function useAutosave(originalTitle: string, course: Course | null
     if (!current || inFlight.current || stopped.current) return;
 
     const data = snapshot(current);
-    const key = JSON.stringify(data);
+    const key = saveKey(data);
     if (key === savedKey.current) return;
 
     if (!data.title) {
@@ -72,7 +76,7 @@ export default function useAutosave(originalTitle: string, course: Course | null
     }
 
     // Something changed while we were saving
-    if (latest.current && JSON.stringify(snapshot(latest.current)) !== savedKey.current) {
+    if (latest.current && saveKey(snapshot(latest.current)) !== savedKey.current) {
       timer.current = setTimeout(save, DEBOUNCE_MS);
     }
   }, [loggedIn, navigate, replaceCourse, setSaveStatus]);
@@ -80,7 +84,7 @@ export default function useAutosave(originalTitle: string, course: Course | null
   // Debounce changes
   useEffect(() => {
     if (!course) return;
-    const key = JSON.stringify(snapshot(course));
+    const key = saveKey(snapshot(course));
     if (savedKey.current === null) {
       // First render with loaded data: that's what's already stored
       savedKey.current = key;

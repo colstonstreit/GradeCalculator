@@ -1,5 +1,5 @@
 import type { Course } from "../types";
-import { calculateScore, extractKnowns, extractUnknowns, floor } from "./scoreUtil";
+import { calculateScore, floor, gradedItems, ungradedItems } from "./scoreUtil";
 
 export interface CourseStats {
   score: number | null;
@@ -11,11 +11,11 @@ export interface CourseStats {
 }
 
 export function courseStats(course: Course): CourseStats {
-  const graded = extractKnowns(course.root).length;
-  const total = graded + extractUnknowns(course.root).length;
+  const graded = gradedItems(course.root).length;
+  const total = graded + ungradedItems(course.root).length;
   const score = graded > 0 ? calculateScore(course.root) : null;
   let tone: CourseStats["tone"] = "none";
-  if (score !== null) tone = course.desiredScore === null || score >= course.desiredScore ? "good" : "warn";
+  if (score !== null) tone = course.target === null || score >= course.target ? "good" : "warn";
   return { score, graded, total, tone, label: score === null ? "N/A" : floor(score, 1).toFixed(1) };
 }
 

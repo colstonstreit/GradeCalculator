@@ -38,12 +38,7 @@ courseRouter.post("/", async (req, res) => {
   }
 
   // Add course
-  const newCourse = {
-    title: title,
-    userID: req.user.id,
-    root: templateCourse.root,
-    desiredScore: 90,
-  };
+  const newCourse = { ...templateCourse, title: title, userID: req.user.id };
 
   await db.collection("Courses").insertOne(newCourse);
   res.status(200).send("Course created successfully.");
@@ -67,12 +62,10 @@ courseRouter.get("/:title", async (req, res) => {
     return;
   }
 
-  // Respond with course
-  res.send({
-    title: result.title,
-    root: result.root,
-    desiredScore: result.desiredScore,
-  });
+  // Respond with the course as saved. Courses saved before version 2 still have the old fields
+  // (e.g. desiredScore); the client converts them.
+  const { _id, userID, ...course } = result;
+  res.send(course);
 });
 
 // Update specific course
@@ -103,13 +96,16 @@ courseRouter.put("/:title", async (req, res) => {
     return;
   }
 
-  // Finally, update course
+  // Finally, update course. Saving always writes the version 2 format, so the old field goes.
   const newData = {
     $set: {
+      version: req.body.version,
       title: req.body.title,
       root: req.body.root,
-      desiredScore: req.body.desiredScore,
+      target: req.body.target,
+      whatIf: req.body.whatIf,
     },
+    $unset: { desiredScore: "" },
   };
   // Responds even if the update fails, as the old callback version did
   db.collection("Courses")
