@@ -1,0 +1,8 @@
+# Store and check out text files with LF line endings on every OS, so diffs only show real changes
+* text=auto eol=lf
+
+# Never touch line endings in binary files
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
