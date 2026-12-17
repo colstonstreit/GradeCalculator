@@ -78,3 +78,7 @@ When hosting the server, also set:
 ## Deployment
 
 Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). It checks formatting, then type-checks, tests and builds the server, and lints, tests and builds the client. **Only the client build (`client/build`) is deployed to GitHub Pages.** The server is built and tested in CI but not deployed. Pull requests run the same checks without deploying.
+
+## License
+
+[MIT](LICENSE)
