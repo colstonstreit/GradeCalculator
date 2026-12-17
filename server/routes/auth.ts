@@ -1,7 +1,8 @@
 import express, { type CookieOptions, type Response } from "express";
 import { MongoServerError } from "mongodb";
 import dbo from "../db/conn";
-import { SESSION_MS, createSession, deleteSession, type AuthUser } from "../sessions";
+import { createSession, deleteSession, type AuthUser } from "../sessions";
+import { RateLimiter } from "../rateLimit";
 import { hashPassword, verifyPassword } from "../util";
 import { passwordProblem, readCredentials, usernameProblem } from "../validation";
 
@@ -32,9 +33,33 @@ const cookieOptions: CookieOptions = {
   path: "/",
 };
 
+/** Sends the session cookie, set to expire with the session. Also used when a session is renewed (server.ts). */
+export function setAuthCookie(res: Response, token: string, expiresAt: Date) {
+  res.cookie(AUTH_COOKIE, token, { ...cookieOptions, expires: expiresAt });
+}
+
 async function logIn(res: Response, user: AuthUser) {
-  const token = await createSession(user);
-  res.cookie(AUTH_COOKIE, token, { ...cookieOptions, maxAge: SESSION_MS });
+  const { token, expiresAt } = await createSession(user);
+  setAuthCookie(res, token, expiresAt);
+}
+
+const MINUTE = 60 * 1000;
+/**
+ * Wrong passwords: 10 per 15 minutes from one IP address, and 10 per 15 minutes for one username from
+ * anywhere (so guessing from many addresses doesn't help). The username limit also means someone could
+ * keep a user locked out by failing on purpose; a short window keeps that from lasting.
+ */
+const failedLogins = new RateLimiter(10, 15 * MINUTE);
+/** Accounts made from one IP address: 10 an hour. Each attempt costs a deliberately slow password hash. */
+const registrations = new RateLimiter(10, 60 * MINUTE);
+
+/** Answers 429 if any of `keys` is blocked, and says whether it did. */
+function refuseIfLimited(res: Response, limiter: RateLimiter, keys: string[]): boolean {
+  const waitMs = Math.max(...keys.map((key) => limiter.blockedFor(key)));
+  if (waitMs <= 0) return false;
+  res.set("Retry-After", String(Math.ceil(waitMs / 1000)));
+  res.status(429).json("Too many attempts. Try again in a few minutes.");
+  return true;
 }
 
 // Create new Account
@@ -50,6 +75,9 @@ authRouter.post("/register", async (req, res) => {
     res.status(400).json(problem);
     return;
   }
+  const ipKey = `ip:${req.ip}`;
+  if (refuseIfLimited(res, registrations, [ipKey])) return;
+  registrations.record(ipKey);
 
   try {
     const { insertedId } = await users().insertOne({ username, passwordHash: await hashPassword(password) });
@@ -68,12 +96,22 @@ authRouter.post("/register", async (req, res) => {
 // Log into Account
 authRouter.post("/login", async (req, res) => {
   const credentials = readCredentials(req.body);
-  const user = credentials ? await users().findOne({ username: credentials.username }) : null;
+  if (!credentials) {
+    res.status(400).json("Enter a username and password.");
+    return;
+  }
+  const keys = [`ip:${req.ip}`, `user:${credentials.username}`];
+  if (refuseIfLimited(res, failedLogins, keys)) return;
+
+  const user = await users().findOne({ username: credentials.username });
   // The same answer whether the username or the password is wrong, so it doesn't reveal which usernames exist
-  if (!credentials || !user?.passwordHash || !(await verifyPassword(credentials.password, user.passwordHash))) {
+  if (!user?.passwordHash || !(await verifyPassword(credentials.password, user.passwordHash))) {
+    for (const key of keys) failedLogins.record(key);
     res.status(400).json("Invalid username or password.");
     return;
   }
+  // The right password ends that username's lockout; the address's count stays
+  failedLogins.clear(`user:${credentials.username}`);
   await logIn(res, { username: user.username, id: user._id.toJSON() });
   res.json("Logged in.");
 });

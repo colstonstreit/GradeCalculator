@@ -13,6 +13,13 @@ import { findSession, setUpSessions } from "./sessions";
 
 const app = express();
 
+// Behind a reverse proxy or load balancer, every request arrives from the proxy's address, so login limits
+// would lump all users together. TRUST_PROXY tells Express to take the client's address from
+// X-Forwarded-For instead: set it to the number of proxies in front (usually 1). Leave it unset when
+// nothing is in front, or anyone could pick their own address by sending that header.
+const trustProxy = process.env.TRUST_PROXY;
+if (trustProxy) app.set("trust proxy", /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+
 // Allow sending JSON, reading request body
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -21,13 +28,17 @@ app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
 // Work out who is logged in (only API requests need to know)
-app.use("/api", async (req, _res, next) => {
+app.use("/api", async (req, res, next) => {
   const token: unknown = req.cookies?.[auth.AUTH_COOKIE];
   if (typeof token === "string") {
-    const sessionUser = await findSession(token);
-    if (sessionUser) {
-      req.user = sessionUser;
+    // Using the site keeps the session going, but the page's background check every 15 seconds
+    // doesn't count, or an open tab would keep a session alive for the full 30 days
+    const renew = !(req.method === "GET" && req.path === "/user/loginStatus");
+    const session = await findSession(token, { renew });
+    if (session) {
+      req.user = session.user;
       req.authToken = token;
+      if (session.renewedUntil) auth.setAuthCookie(res, token, session.renewedUntil);
     }
   }
   next();
