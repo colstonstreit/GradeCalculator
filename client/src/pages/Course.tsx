@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Course as CourseData, Group } from "../types";
-import StorageAPI from "../lib/storageAPI";
+import { errorMessage } from "../lib/api";
 import { serializeCourse } from "../lib/courseFormat";
 import { newGroup, newItem } from "../lib/nodes";
 import { calculateScore, displayScore, floor, gradedItems, requiredAverage, ungradedItems } from "../lib/scoreUtil";
@@ -22,7 +22,7 @@ import styles from "./Course.module.css";
 
 /** Course page. Mounted once per course (keyed by title in App). */
 export default function Course({ title }: { title: string }) {
-  const { loggedIn, courses, replaceCourse } = useCourses();
+  const { loggedIn, store, courses, replaceCourse } = useCourses();
   const toast = useToast();
   const navigate = useNavigate();
 
@@ -41,16 +41,17 @@ export default function Course({ title }: { title: string }) {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    StorageAPI.getCourse(title, loggedIn)
+    store
+      .get(title)
       .then((loaded) => {
         setCourse(loaded);
         setTitleDraft(loaded.title);
       })
-      .catch((err: Error) => {
-        toast(err.message, "error");
+      .catch((error: unknown) => {
+        toast(errorMessage(error), "error");
         navigate("/courses", { replace: true });
       });
-  }, [title, loggedIn, navigate, toast]);
+  }, [title, store, navigate, toast]);
 
   const { titleError, stop } = useAutosave(title, course);
 
@@ -172,13 +173,14 @@ export default function Course({ title }: { title: string }) {
 
   const deleteCourse = () => {
     stop();
-    StorageAPI.deleteCourse(title, loggedIn)
+    store
+      .remove(title)
       .then(() => {
         replaceCourse(title, null);
         toast(`Deleted "${course.title}".`);
         navigate("/courses", { replace: true });
       })
-      .catch((err: Error) => toast(err.message, "error"));
+      .catch((error: unknown) => toast(errorMessage(error), "error"));
   };
 
   const shownTitleError = titleDraftError || titleError;

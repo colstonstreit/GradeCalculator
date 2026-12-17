@@ -1,7 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import NetworkAPI, { type NetworkError } from "../lib/networkAPI";
+import { api, serverMessageOr } from "../lib/api";
 import styles from "./Auth.module.css";
 
 interface RegisterFormElements extends HTMLFormElement {
@@ -24,21 +24,14 @@ export default function RegisterPage() {
     }
     setBusy(true);
     setError("");
-    NetworkAPI.post("/api/auth/register", {
-      username: username.value,
-      password: password.value,
-    })
+    api("POST", "/api/auth/register", { username: username.value, password: password.value })
       .then(() => {
         navigate("/courses");
         navigate(0);
       })
-      .catch(({ status, error }: NetworkError) => {
+      .catch((error: unknown) => {
         setBusy(false);
-        if (status >= 500 || status < 0) {
-          setError("Can't reach the server right now. You can keep working offline in the meantime.");
-        } else {
-          setError(typeof error === "string" && error ? error : "Couldn't create the account.");
-        }
+        setError(serverMessageOr(error, "Can't reach the server right now. You can keep working offline in the meantime."));
       });
   }
 

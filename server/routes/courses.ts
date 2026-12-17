@@ -1,87 +1,68 @@
-import express from "express";
+import express, { type Request, type Response } from "express";
 import dbo from "../db/conn";
+import type { AuthUser } from "../sessions";
 import { templateCourse } from "../../common/course";
 import { courseBodyProblem, titleProblem } from "../../common/validateCourse";
 
 const courseRouter = express.Router();
+const courses = () => dbo.getDb().collection("Courses");
 
-// Get list of courses
+/** The logged-in user, or null after answering 401. */
+function requireUser(req: Request, res: Response): AuthUser | null {
+  if (!req.user) res.status(401).json("You are not logged in.");
+  return req.user ?? null;
+}
+
+const TITLE_TAKEN = "You already have a course with this name.";
+
+// List the user's courses
 courseRouter.get("/", async (req, res) => {
-  // Check for authentication
-  if (!req.user) {
-    res.status(401).json("You are not logged in!");
-    return;
-  }
+  const user = requireUser(req, res);
+  if (!user) return;
 
-  // Send back list of courses
-  const db = dbo.getDb();
-  const query = { userID: req.user.id };
-  const result = await db.collection("Courses").find(query).toArray();
-  res.send(result);
+  const list = await courses()
+    .find({ userID: user.id }, { projection: { _id: 0, userID: 0 } })
+    .toArray();
+  res.json(list);
 });
 
-// Add a new course
+// Add a new course from the template
 courseRouter.post("/", async (req, res) => {
-  // Check for authentication
-  if (!req.user) {
-    res.status(401).json("You are not logged in!");
-    return;
-  }
+  const user = requireUser(req, res);
+  if (!user) return;
 
-  const title: string = typeof req.body?.title === "string" ? req.body.title : "";
+  const title: string = typeof req.body?.title === "string" ? req.body.title.trim() : "";
   const problem = titleProblem(title);
   if (problem) {
     res.status(400).json(problem);
     return;
   }
-
-  // Check to make sure course doesn't already exist
-  const db = dbo.getDb();
-  const query = { title: title, userID: req.user.id };
-  const result = await db.collection("Courses").findOne(query);
-  if (result) {
-    res.status(400).json("A course by this name already exists!");
+  if (await courses().findOne({ title, userID: user.id })) {
+    res.status(409).json(TITLE_TAKEN);
     return;
   }
 
-  // Add course
-  const newCourse = { ...templateCourse(title), userID: req.user.id };
-
-  await db.collection("Courses").insertOne(newCourse);
-  res.status(200).send("Course created successfully.");
+  await courses().insertOne({ ...templateCourse(title), userID: user.id });
+  res.status(201).json("Course created.");
 });
 
-// Get specific course
+// Get one course. Courses saved before version 2 still have the old fields; the client converts them.
 courseRouter.get("/:title", async (req, res) => {
-  // Check for authentication
-  if (!req.user) {
-    res.status(401).json("You are not logged in!");
+  const user = requireUser(req, res);
+  if (!user) return;
+
+  const course = await courses().findOne({ title: req.params.title, userID: user.id }, { projection: { _id: 0, userID: 0 } });
+  if (!course) {
+    res.status(404).json("You don't have a course by that name.");
     return;
   }
-
-  // Check that course exists
-  const title = req.params.title;
-  const db = dbo.getDb();
-  const query = { title: title, userID: req.user.id };
-  const result = await db.collection("Courses").findOne(query);
-  if (!result) {
-    res.status(404).json("You don't have a course by that name!");
-    return;
-  }
-
-  // Respond with the course as saved. Courses saved before version 2 still have the old fields
-  // (e.g. desiredScore); the client converts them.
-  const { _id, userID, ...course } = result;
-  res.send(course);
+  res.json(course);
 });
 
-// Update specific course
+// Save a course, which may also rename it
 courseRouter.put("/:title", async (req, res) => {
-  // Check for authentication
-  if (!req.user) {
-    res.status(401).json("You are not logged in!");
-    return;
-  }
+  const user = requireUser(req, res);
+  if (!user) return;
 
   const problem = courseBodyProblem(req.body);
   if (problem) {
@@ -89,68 +70,36 @@ courseRouter.put("/:title", async (req, res) => {
     return;
   }
 
-  // Make sure course with that title exists
   const originalTitle = req.params.title;
-  const db = dbo.getDb();
-  const query = { title: originalTitle, userID: req.user.id };
-  const existingCourse = await db.collection("Courses").findOne(query);
-  if (!existingCourse) {
-    res.status(404).json("That course doesn't exist!");
+  const { version, title, root, target, whatIf } = req.body;
+  if (title !== originalTitle && (await courses().findOne({ title, userID: user.id }))) {
+    res.status(409).json(TITLE_TAKEN);
     return;
   }
 
-  // Check if another course already has this name
-  const sameName = await db.collection("Courses").findOne({
-    title: req.body.title,
-    userID: req.user.id,
-  });
-  if (sameName && sameName.title !== originalTitle) {
-    res.status(400).json("You already have a course with this name.");
+  // Saving always writes the version 2 format, so the old field goes
+  const { matchedCount } = await courses().updateOne(
+    { title: originalTitle, userID: user.id },
+    { $set: { version, title, root, target, whatIf }, $unset: { desiredScore: "" } }
+  );
+  if (matchedCount === 0) {
+    res.status(404).json("That course doesn't exist.");
     return;
   }
-
-  // Finally, update course. Saving always writes the version 2 format, so the old field goes.
-  const newData = {
-    $set: {
-      version: req.body.version,
-      title: req.body.title,
-      root: req.body.root,
-      target: req.body.target,
-      whatIf: req.body.whatIf,
-    },
-    $unset: { desiredScore: "" },
-  };
-  // Responds even if the update fails, as the old callback version did
-  db.collection("Courses")
-    .updateOne(query, newData)
-    .then(
-      (response) => res.json(response),
-      () => res.json(undefined)
-    );
+  res.json("Course saved.");
 });
 
-// Delete specific course
+// Delete a course
 courseRouter.delete("/:title", async (req, res) => {
-  // Check for authentication
-  if (!req.user) {
-    res.status(401).json("You are not logged in!");
+  const user = requireUser(req, res);
+  if (!user) return;
+
+  const { deletedCount } = await courses().deleteOne({ title: req.params.title, userID: user.id });
+  if (deletedCount === 0) {
+    res.status(404).json("That course doesn't exist.");
     return;
   }
-
-  // Make sure course with that title exists
-  const title = req.params.title;
-  const db = dbo.getDb();
-  const query = { title: title, userID: req.user.id };
-  const existingCourse = await db.collection("Courses").findOne(query);
-  if (!existingCourse) {
-    res.status(404).json("That course doesn't exist!");
-    return;
-  }
-
-  // Finally, delete course
-  db.collection("Courses")
-    .deleteOne(query)
-    .then((obj) => res.json(obj));
+  res.json("Course deleted.");
 });
 
 export const router = courseRouter;

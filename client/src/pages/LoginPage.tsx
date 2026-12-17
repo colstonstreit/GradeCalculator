@@ -1,7 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import NetworkAPI, { type NetworkError } from "../lib/networkAPI";
+import { api, serverMessageOr } from "../lib/api";
 import styles from "./Auth.module.css";
 
 interface LoginFormElements extends HTMLFormElement {
@@ -19,21 +19,14 @@ export default function LoginPage() {
     const { username, password } = e.currentTarget as LoginFormElements;
     setBusy(true);
     setError("");
-    NetworkAPI.post("/api/auth/login", {
-      username: username.value,
-      password: password.value,
-    })
+    api("POST", "/api/auth/login", { username: username.value, password: password.value })
       .then(() => {
         navigate("/courses");
         navigate(0);
       })
-      .catch(({ status }: NetworkError) => {
+      .catch((error: unknown) => {
         setBusy(false);
-        setError(
-          status === 400
-            ? "That username and password don't match."
-            : "Can't reach the server right now. You can keep working offline in the meantime."
-        );
+        setError(serverMessageOr(error, "Can't reach the server right now. You can keep working offline in the meantime."));
       });
   }
 

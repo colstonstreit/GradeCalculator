@@ -39,10 +39,14 @@ app.use("/api", (req, _res, next) => {
   next();
 });
 
-// Use Routers
+// Use Routers. Every /api route answers in JSON; errors are a JSON string to show the user.
 app.use("/api/auth", auth.router);
 app.use("/api/user", user.router);
 app.use("/api/courses", course.router);
+// Don't let unknown API paths fall through to the React app below
+app.use("/api", (_req, res) => {
+  res.status(404).json("No such API route.");
+});
 
 // Default to React App for other routing
 app.use(express.static("../client/build"));

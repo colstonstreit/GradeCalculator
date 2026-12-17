@@ -1,18 +1,13 @@
 import { useState, useEffect } from "react";
 
-import NetworkAPI from "../lib/networkAPI";
+import { fetchLoggedIn } from "../lib/api";
 
+/** Whether the user is logged in when the app opens: null while checking, false if there's no server. */
 export default function useInitialLoginStatus(): boolean | null {
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
 
-  function fetchInfo() {
-    NetworkAPI.get<{ loggedIn: boolean }>("/api/user/loginStatus")
-      .then(({ data }) => setLoggedIn(data.loggedIn))
-      .catch(() => setLoggedIn(false));
-  }
-
   useEffect(() => {
-    fetchInfo();
+    fetchLoggedIn().then(setLoggedIn, () => setLoggedIn(false));
   }, []);
 
   return loggedIn;

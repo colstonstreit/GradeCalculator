@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import StorageAPI from "../lib/storageAPI";
+import { TitleTakenError } from "../lib/courseStore";
 import { serializeCourse } from "../lib/courseFormat";
 import type { Course } from "../types";
 import useCourses from "./useCourses";
@@ -23,7 +23,7 @@ function saveKey(course: Course): string {
  * Returns an error message for problems the user must fix (e.g. a bad course name).
  */
 export default function useAutosave(originalTitle: string, course: Course | null): { titleError: string; flush: () => void; stop: () => void } {
-  const { loggedIn, replaceCourse, setSaveStatus } = useCourses();
+  const { store, replaceCourse, setSaveStatus } = useCourses();
   const navigate = useNavigate();
   const [titleError, setTitleError] = useState("");
 
@@ -56,7 +56,7 @@ export default function useAutosave(originalTitle: string, course: Course | null
     inFlight.current = true;
     setSaveStatus("saving");
     try {
-      await StorageAPI.updateCourse(savedTitle.current, data, loggedIn);
+      await store.update(savedTitle.current, data);
       const oldTitle = savedTitle.current;
       savedKey.current = key;
       setTitleError("");
@@ -66,11 +66,10 @@ export default function useAutosave(originalTitle: string, course: Course | null
         savedTitle.current = data.title;
         navigate(`/courses/${encodeURIComponent(data.title)}`, { replace: true });
       }
-    } catch (err) {
-      const message = (err as Error).message;
+    } catch (error) {
       setSaveStatus("error");
-      if (/name|exists/i.test(message)) setTitleError("You already have a course with this name.");
-      else setTitleError("");
+      // A taken title is the user's to fix; anything else (e.g. offline) is retried on the next change
+      setTitleError(error instanceof TitleTakenError ? error.message : "");
     } finally {
       inFlight.current = false;
     }
@@ -79,7 +78,7 @@ export default function useAutosave(originalTitle: string, course: Course | null
     if (latest.current && saveKey(snapshot(latest.current)) !== savedKey.current) {
       timer.current = setTimeout(save, DEBOUNCE_MS);
     }
-  }, [loggedIn, navigate, replaceCourse, setSaveStatus]);
+  }, [store, navigate, replaceCourse, setSaveStatus]);
 
   // Debounce changes
   useEffect(() => {

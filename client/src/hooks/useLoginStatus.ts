@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 
-import NetworkAPI from "../lib/networkAPI";
+import { fetchLoggedIn } from "../lib/api";
 import { useToast } from "../components/Toast";
 
 const refreshDelaySeconds = 15;
@@ -13,9 +13,9 @@ export default function useLoginStatus(initiallyLoggedIn: boolean): boolean {
   useEffect(() => {
     if (initiallyLoggedIn) {
       function fetchInfo() {
-        NetworkAPI.get<{ loggedIn: boolean }>("/api/user/loginStatus")
-          .then(({ data }) => {
-            setLoggedIn(data.loggedIn);
+        fetchLoggedIn()
+          .then((status) => {
+            setLoggedIn(status);
             if (shownError) {
               toast("Back online. Changes are saving again.", "success");
               setShownError(false);

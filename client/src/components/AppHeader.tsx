@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useMatch, useNavigate } from "react-router-dom";
-import NetworkAPI from "../lib/networkAPI";
+import { api } from "../lib/api";
 import useCourses from "../hooks/useCourses";
 import { courseStats, toneChipClass } from "../lib/courseStats";
 import { ChevronDownIcon, LogoIcon, SearchIcon } from "./Icons";
@@ -80,7 +80,8 @@ export default function AppHeader() {
   }, [menuOpen, accountOpen]);
 
   function logout() {
-    NetworkAPI.post("/api/auth/logout").finally(() => {
+    // Leave either way: if the server didn't hear it, the session still expires on its own
+    api("POST", "/api/auth/logout").finally(() => {
       navigate("/login");
       navigate(0);
     });

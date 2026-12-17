@@ -41,24 +41,24 @@ async function logIn(res: Response, user: AuthUser) {
 authRouter.post("/register", async (req, res) => {
   const credentials = readCredentials(req.body);
   if (!credentials) {
-    res.status(400).send("Enter a username and password.");
+    res.status(400).json("Enter a username and password.");
     return;
   }
   const { username, password } = credentials;
   const problem = usernameProblem(username) ?? passwordProblem(password);
   if (problem) {
-    res.status(400).send(problem);
+    res.status(400).json(problem);
     return;
   }
 
   try {
     const { insertedId } = await users().insertOne({ username, passwordHash: await hashPassword(password) });
     await logIn(res, { username, id: insertedId.toJSON() });
-    res.send("Registered successfully!");
+    res.status(201).json("Registered.");
   } catch (err) {
     // 11000 is MongoDB's duplicate key error: the unique index on username
     if (err instanceof MongoServerError && err.code === 11000) {
-      res.status(400).send("Username already exists!");
+      res.status(409).json("That username is taken.");
       return;
     }
     throw err;
@@ -71,18 +71,18 @@ authRouter.post("/login", async (req, res) => {
   const user = credentials ? await users().findOne({ username: credentials.username }) : null;
   // The same answer whether the username or the password is wrong, so it doesn't reveal which usernames exist
   if (!credentials || !user?.passwordHash || !(await verifyPassword(credentials.password, user.passwordHash))) {
-    res.status(400).send("Invalid username or password.");
+    res.status(400).json("Invalid username or password.");
     return;
   }
   await logIn(res, { username: user.username, id: user._id.toJSON() });
-  res.send("Logged in successfully!");
+  res.json("Logged in.");
 });
 
 // Log out
 authRouter.post("/logout", async (req, res) => {
   if (req.authToken) await deleteSession(req.authToken);
   res.clearCookie(AUTH_COOKIE, cookieOptions);
-  res.status(200).send();
+  res.json("Logged out.");
 });
 
 export const router = authRouter;

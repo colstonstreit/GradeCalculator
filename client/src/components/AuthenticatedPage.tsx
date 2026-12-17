@@ -1,6 +1,6 @@
 import { useState, useEffect, type ReactNode } from "react";
 import useLoginStatus from "../hooks/useLoginStatus";
-import NetworkAPI, { type NetworkError } from "../lib/networkAPI";
+import { api, serverMessageOr } from "../lib/api";
 import Dialog from "./Dialog";
 
 interface AuthenticatedPageProps {
@@ -18,14 +18,12 @@ export default function AuthenticatedPage({ children, initiallyLoggedIn }: Authe
 
   function handleSubmit() {
     setError("");
-    NetworkAPI.post("/api/auth/login", { username, password })
+    api("POST", "/api/auth/login", { username, password })
       .then(() => {
         setJustLoggedIn(true);
         setPassword("");
       })
-      .catch(({ status }: NetworkError) =>
-        setError(status === 400 ? "That username and password don't match." : "Can't reach the server right now.")
-      );
+      .catch((error: unknown) => setError(serverMessageOr(error, "Can't reach the server right now.")));
   }
 
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import StorageAPI from "../lib/storageAPI";
+import { LocalCourseStore, RemoteCourseStore, type CourseStore } from "../lib/courseStore";
 import { normalizeCourse } from "../lib/courseFormat";
+import { errorMessage } from "../lib/api";
 import type { Course } from "../types";
 import { useToast } from "../components/Toast";
 
@@ -8,6 +9,8 @@ export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 interface CoursesContextValue {
   loggedIn: boolean;
+  /** Where courses are saved: the server when logged in, this browser otherwise. */
+  store: CourseStore;
   courses: Course[];
   loaded: boolean;
   refresh: () => Promise<void>;
@@ -28,20 +31,17 @@ export function CoursesProvider({ loggedIn, children }: { loggedIn: boolean; chi
   const [loaded, setLoaded] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const toast = useToast();
+  const store = useMemo(() => (loggedIn ? new RemoteCourseStore() : new LocalCourseStore()), [loggedIn]);
 
-  const refresh = useCallback(
-    () =>
-      StorageAPI.getCourses(loggedIn).then((list) => {
-        setCourses(list);
-        setLoaded(true);
-      }),
-    [loggedIn]
-  );
+  const refresh = useCallback(async () => {
+    setCourses(await store.list());
+    setLoaded(true);
+  }, [store]);
 
   useEffect(() => {
-    refresh().catch((err: Error) => {
+    refresh().catch((error: unknown) => {
       setLoaded(true);
-      toast(`Couldn't load your courses (${err.message}).`, "error");
+      toast(`Couldn't load your courses (${errorMessage(error)}).`, "error");
     });
   }, [refresh, toast]);
 
@@ -49,11 +49,11 @@ export function CoursesProvider({ loggedIn, children }: { loggedIn: boolean; chi
     async (rawTitle: string) => {
       const title = rawTitle.trim();
       if (!title) throw new Error("Give the course a name.");
-      await StorageAPI.createCourse(title, loggedIn);
+      await store.create(title);
       await refresh();
       return title;
     },
-    [loggedIn, refresh]
+    [store, refresh]
   );
 
   const importCourse = useCallback(
@@ -71,12 +71,12 @@ export function CoursesProvider({ loggedIn, children }: { loggedIn: boolean; chi
       let title = base;
       for (let n = 2; taken.has(title); n++) title = `${base} (${n})`;
 
-      await StorageAPI.createCourse(title, loggedIn);
-      await StorageAPI.updateCourse(title, { ...imported, title }, loggedIn);
+      await store.create(title);
+      await store.update(title, { ...imported, title });
       await refresh();
       return title;
     },
-    [courses, loggedIn, refresh]
+    [courses, store, refresh]
   );
 
   const replaceCourse = useCallback((originalTitle: string, course: Course | null) => {
@@ -88,8 +88,8 @@ export function CoursesProvider({ loggedIn, children }: { loggedIn: boolean; chi
   }, []);
 
   const value = useMemo(
-    () => ({ loggedIn, courses, loaded, refresh, createCourse, importCourse, replaceCourse, saveStatus, setSaveStatus }),
-    [loggedIn, courses, loaded, refresh, createCourse, importCourse, replaceCourse, saveStatus]
+    () => ({ loggedIn, store, courses, loaded, refresh, createCourse, importCourse, replaceCourse, saveStatus, setSaveStatus }),
+    [loggedIn, store, courses, loaded, refresh, createCourse, importCourse, replaceCourse, saveStatus]
   );
 
   return <CoursesContext.Provider value={value}>{children}</CoursesContext.Provider>;
