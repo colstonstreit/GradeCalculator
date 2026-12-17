@@ -108,10 +108,11 @@ export default function CourseEditor({ initialCourse }: { initialCourse: Course 
   }
 
   function deleteCourse() {
-    stop();
     store
       .remove(savedTitle)
       .then(() => {
+        // Only now: if the delete fails, the course is still there and edits must keep saving
+        stop();
         replaceCourse(savedTitle, null);
         toast(`Deleted "${course.title}".`);
         navigate("/courses", { replace: true });
