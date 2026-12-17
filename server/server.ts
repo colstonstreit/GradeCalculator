@@ -2,7 +2,7 @@
 import "./env";
 
 import path from "path";
-import express from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 import cookieParser from "cookie-parser";
 
 import * as auth from "./routes/auth";
@@ -10,6 +10,7 @@ import * as user from "./routes/user";
 import * as course from "./routes/courses";
 import dbo from "./db/conn";
 import { findSession, setUpSessions } from "./sessions";
+import { clientErrorStatus } from "./errors";
 
 const app = express();
 
@@ -57,6 +58,17 @@ app.use("/api/courses", course.router);
 // Don't let unknown API paths fall through to the React app below
 app.use("/api", (_req, res) => {
   res.status(404).json("No such API route.");
+});
+
+// Anything a route throws (e.g. the database is unreachable) still answers in JSON, as the client expects.
+// Express 5 passes rejected promises from async routes here too. The four parameters mark it as an error handler.
+app.use("/api", (err: unknown, req: Request, res: Response, next: NextFunction) => {
+  // Errors from body parsing (e.g. malformed JSON) carry their own 4xx status: the client's fault, not a crash
+  const status = clientErrorStatus(err);
+  if (status === null) console.error("Error handling", req.method, req.originalUrl, err);
+  // The response may already be partly sent; then only Express can end it
+  if (res.headersSent) return next(err);
+  res.status(status ?? 500).json(status === null ? "Something went wrong on the server." : "The request couldn't be read.");
 });
 
 // Default to React App for other routing
