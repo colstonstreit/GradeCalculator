@@ -1,6 +1,7 @@
 import express from "express";
 import dbo from "../db/conn";
 import templateCourse from "../db/templateCourse";
+import { courseBodyProblem, titleProblem } from "../validation";
 
 const courseRouter = express.Router();
 
@@ -27,8 +28,14 @@ courseRouter.post("/", async (req, res) => {
     return;
   }
 
+  const title: string = typeof req.body?.title === "string" ? req.body.title : "";
+  const problem = titleProblem(title);
+  if (problem) {
+    res.status(400).json(problem);
+    return;
+  }
+
   // Check to make sure course doesn't already exist
-  const { title } = req.body;
   const db = dbo.getDb();
   const query = { title: title, userID: req.user.id };
   const result = await db.collection("Courses").findOne(query);
@@ -73,6 +80,12 @@ courseRouter.put("/:title", async (req, res) => {
   // Check for authentication
   if (!req.user) {
     res.status(401).json("You are not logged in!");
+    return;
+  }
+
+  const problem = courseBodyProblem(req.body);
+  if (problem) {
+    res.status(400).json(problem);
     return;
   }
 

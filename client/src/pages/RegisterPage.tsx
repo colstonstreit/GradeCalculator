@@ -50,11 +50,30 @@ export default function RegisterPage() {
 
         <label className={styles.field}>
           Username
-          <input className="input" required name="username" type="text" autoComplete="username" />
+          <input
+            className="input"
+            required
+            name="username"
+            type="text"
+            autoComplete="username"
+            minLength={3}
+            maxLength={30}
+            pattern="[A-Za-z0-9._\-]+"
+            title="3 to 30 letters, numbers, dots, dashes or underscores"
+          />
         </label>
         <label className={styles.field}>
           Password
-          <input className="input" required name="password" type="password" autoComplete="new-password" />
+          <input
+            className="input"
+            required
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            maxLength={200}
+            title="At least 8 characters"
+          />
         </label>
         <label className={styles.field}>
           Confirm password

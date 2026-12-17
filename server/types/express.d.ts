@@ -1,4 +1,4 @@
-import type { AuthUser } from "../routes/auth";
+import type { AuthUser } from "../sessions";
 
 // Fields added to every request by the auth middleware in server.ts
 declare global {

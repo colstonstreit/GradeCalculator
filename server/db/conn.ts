@@ -6,15 +6,10 @@ const client = new MongoClient(uri);
 let _db: Db;
 
 export default {
-  connectToServer: function (callback: (err?: unknown) => void) {
-    client.connect().then(
-      (connectedClient) => {
-        _db = connectedClient.db("UserData");
-        console.log("Successfully connected to MongoDB.");
-        return callback();
-      },
-      (err) => callback(err)
-    );
+  connectToServer: async function (): Promise<void> {
+    const connectedClient = await client.connect();
+    _db = connectedClient.db("UserData");
+    console.log("Successfully connected to MongoDB.");
   },
 
   getDb: function (): Db {

@@ -10,6 +10,7 @@ import * as auth from "./routes/auth";
 import * as user from "./routes/user";
 import * as course from "./routes/courses";
 import dbo from "./db/conn";
+import { findSession, setUpSessions } from "./sessions";
 
 const app = express();
 
@@ -20,17 +21,22 @@ app.use(express.urlencoded({ extended: true }));
 // Read Cookies
 app.use(cookieParser());
 
-// Add Auth Status
-app.use((req, res, next) => {
-  const authToken = req.cookies["AuthToken"];
-  req.user = auth.authTokenMap[authToken];
-  req.authToken = authToken;
+// Work out who is logged in (only API requests need to know)
+app.use("/api", async (req, _res, next) => {
+  const token: unknown = req.cookies?.[auth.AUTH_COOKIE];
+  if (typeof token === "string") {
+    const sessionUser = await findSession(token);
+    if (sessionUser) {
+      req.user = sessionUser;
+      req.authToken = token;
+    }
+  }
   next();
 });
 
-// Log
-app.use((req, res, next) => {
-  if (req.originalUrl.startsWith("/api")) console.log(req.method, req.originalUrl, req.body);
+// Log API requests. Never log bodies: logins and registrations carry passwords.
+app.use("/api", (req, _res, next) => {
+  console.log(req.method, req.originalUrl);
   next();
 });
 
@@ -56,11 +62,15 @@ function updateCourses(transformCB: (course: Document) => Document) {
     });
 }
 
-// Connect to database before listening for incoming requests
-const port = process.env.PORT || 5000;
-app.listen(port, () => {
-  dbo.connectToServer((err) => {
-    if (err) console.error(err);
-  });
-  console.log(`Server is running on port: ${port}`);
+// Connect to the database before accepting requests, so no request finds it missing
+async function start() {
+  await dbo.connectToServer();
+  await Promise.all([setUpSessions(), auth.setUpUsers()]);
+  const port = process.env.PORT || 5000;
+  app.listen(port, () => console.log(`Server is running on port: ${port}`));
+}
+
+start().catch((err) => {
+  console.error("Couldn't start the server:", err);
+  process.exit(1);
 });

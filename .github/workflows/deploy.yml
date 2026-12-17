@@ -34,11 +34,12 @@ jobs:
           npm ci
           npm run build
 
-      - name: Lint and build client
+      - name: Lint, test and build client
         working-directory: client
         run: |
           npm ci
           npm run lint
+          npm test
           npm run build
 
       - uses: actions/configure-pages@v6
