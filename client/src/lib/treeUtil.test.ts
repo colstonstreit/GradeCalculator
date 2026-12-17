@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GradeNode } from "../types";
 import { calculateScore, ungradedItems } from "./scoreUtil";
-import { deleteNode, getAt, moveNode, setPossible, setWeightMode, toggleBonus } from "./treeUtil";
+import { deleteNode, deleteProblem, getAt, moveNode, setPossible, setWeightMode, toggleBonus } from "./treeUtil";
 import * as fx from "./testFixtures";
 import { load } from "./testFixtures";
 
@@ -9,24 +9,27 @@ const childNames = (node: GradeNode | undefined) => (node?.kind === "group" ? no
 
 describe("deleteNode", () => {
   it("removes an item", () => {
-    const result = deleteNode(load(fx.customWeights), [1]);
-    if (!result.ok) throw new Error(result.error);
-    expect(childNames(result.root)).toEqual(["Homework", "Final"]);
+    const root = load(fx.customWeights);
+    expect(deleteProblem(root, [1])).toBeNull();
+    expect(childNames(deleteNode(root, [1]))).toEqual(["Homework", "Final"]);
   });
 
   it("turns a group back into an ungraded item when its last item is deleted", () => {
-    const result = deleteNode(load(fx.singleChildGroup), [0, 0]);
-    if (!result.ok) throw new Error(result.error);
-    expect(ungradedItems(result.root).map((n) => n.name)).toEqual(["Labs", "Exam"]);
-    expect(getAt(result.root, [0])?.weight).toBe(40);
+    const root = deleteNode(load(fx.singleChildGroup), [0, 0]);
+    expect(ungradedItems(root).map((n) => n.name)).toEqual(["Labs", "Exam"]);
+    expect(getAt(root, [0])?.weight).toBe(40);
   });
 
   it("refuses to delete the only non-bonus item in a group", () => {
-    expect(deleteNode(load(fx.onlyOneNonBonus), [0, 0])).toHaveProperty("error");
+    const root = load(fx.onlyOneNonBonus);
+    expect(deleteProblem(root, [0, 0])).toMatch(/isn't bonus/);
+    expect(deleteNode(root, [0, 0])).toBe(root);
   });
 
   it("refuses to delete the course's last category", () => {
-    expect(deleteNode(load(fx.onlyOneNonBonus), [0])).toHaveProperty("error");
+    const root = load(fx.onlyOneNonBonus);
+    expect(deleteProblem(root, [0])).toMatch(/at least one category/);
+    expect(deleteNode(root, [0])).toBe(root);
   });
 });
 

@@ -5,6 +5,7 @@ import { Route, Routes, Navigate, useParams } from "react-router-dom";
 import AppHeader from "./components/AppHeader";
 import { ToastProvider } from "./components/Toast";
 import { CoursesProvider } from "./hooks/useCourses";
+import { NewCourseDialogProvider } from "./components/NewCourseDialog";
 import useInitialLoginStatus from "./hooks/useInitialLoginStatus";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
@@ -25,15 +26,17 @@ export default function App() {
     <ToastProvider>
       {loggedIn !== null && (
         <CoursesProvider loggedIn={loggedIn}>
-          <AppHeader />
-          <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route path="/courses" element={<CourseList />} />
-            <Route path="/courses/:title" element={<CourseRoute />} />
-            <Route path="*" element={<Navigate to="/" />} />
-          </Routes>
+          <NewCourseDialogProvider>
+            <AppHeader />
+            <Routes>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route path="/courses" element={<CourseList />} />
+              <Route path="/courses/:title" element={<CourseRoute />} />
+              <Route path="*" element={<Navigate to="/" />} />
+            </Routes>
+          </NewCourseDialogProvider>
         </CoursesProvider>
       )}
     </ToastProvider>

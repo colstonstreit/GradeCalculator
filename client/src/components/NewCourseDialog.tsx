@@ -1,10 +1,36 @@
-import { useState } from "react";
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import Dialog from "./Dialog";
 import useCourses from "../hooks/useCourses";
+import { errorMessage } from "../lib/api";
 import { MAX_TITLE_LENGTH } from "../../../common/course";
 
-export default function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * The app's one "New course" dialog. Any component can open it with `useNewCourseDialog()`,
+ * so the header and the course list share it instead of each rendering their own.
+ */
+const OpenContext = createContext<(() => void) | null>(null);
+
+export function NewCourseDialogProvider({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const openDialog = useCallback(() => setOpen(true), []);
+
+  return (
+    <OpenContext.Provider value={openDialog}>
+      {children}
+      <NewCourseDialog open={open} onClose={() => setOpen(false)} />
+    </OpenContext.Provider>
+  );
+}
+
+/** A function that opens the "New course" dialog. */
+export function useNewCourseDialog(): () => void {
+  const open = useContext(OpenContext);
+  if (!open) throw new Error("useNewCourseDialog must be used inside NewCourseDialogProvider");
+  return open;
+}
+
+function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { createCourse } = useCourses();
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
@@ -23,8 +49,8 @@ export default function NewCourseDialog({ open, onClose }: { open: boolean; onCl
       const created = await createCourse(title);
       close();
       navigate(`/courses/${encodeURIComponent(created)}`);
-    } catch (err) {
-      setError((err as Error).message);
+    } catch (error) {
+      setError(errorMessage(error));
     } finally {
       setBusy(false);
     }

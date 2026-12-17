@@ -1,7 +1,8 @@
 import { useRef, type KeyboardEvent } from "react";
 import type { GradeNode, Group } from "../../types";
 import { displayScore, droppedIds, floor, formatNeeded, type RequiredAverage } from "../../lib/scoreUtil";
-import { isWeightLocked, samePath, setEarned, setFields, setPossible, type Path } from "../../lib/treeUtil";
+import { isWeightLocked, samePath, type Path } from "../../lib/treeUtil";
+import type { EditorDispatch } from "../../lib/courseEditor";
 import { NumberInput, TextInput, nameRegex } from "../Inputs";
 import { ChevronDownIcon, ChevronRightIcon, MoreIcon } from "../Icons";
 import styles from "./GradeTable.module.css";
@@ -14,7 +15,7 @@ interface Row {
 }
 
 /** Every visible row, depth first. Children of collapsed groups are skipped. */
-function buildRows(root: Group, collapsed: Set<number>): Row[] {
+function buildRows(root: Group, collapsed: ReadonlySet<number>): Row[] {
   const rows: Row[] = [];
   function walk(group: Group, path: Path, depth: number) {
     const dropped = droppedIds(group);
@@ -45,29 +46,14 @@ function subtitleFor(group: Group): string {
 
 interface GradeTableProps {
   root: Group;
-  collapsed: Set<number>;
-  onToggleCollapsed: (id: number) => void;
-  onSetAllCollapsed: (collapse: boolean) => void;
+  collapsed: ReadonlySet<number>;
   selectedPath: Path | null;
-  onSelect: (path: Path, openSheet?: boolean) => void;
-  onChange: (root: Group) => void;
   need: RequiredAverage | null;
-  onAddItem: () => void;
-  onAddCategory: () => void;
+  dispatch: EditorDispatch;
+  onOpenSettings: (path: Path) => void;
 }
 
-export default function GradeTable({
-  root,
-  collapsed,
-  onToggleCollapsed,
-  onSetAllCollapsed,
-  selectedPath,
-  onSelect,
-  onChange,
-  need,
-  onAddItem,
-  onAddCategory,
-}: GradeTableProps) {
+export default function GradeTable({ root, collapsed, selectedPath, need, dispatch, onOpenSettings }: GradeTableProps) {
   const tableRef = useRef<HTMLDivElement>(null);
   const rows = buildRows(root, collapsed);
   const anyCollapsed = collapsed.size > 0;
@@ -90,13 +76,13 @@ export default function GradeTable({
   return (
     <div className={`card ${styles.wrap}`}>
       <div className={styles.toolbar}>
-        <button className="btn" onClick={onAddItem}>
+        <button className="btn" onClick={() => dispatch({ type: "addItem" })}>
           + Item
         </button>
-        <button className="btn" onClick={onAddCategory}>
+        <button className="btn" onClick={() => dispatch({ type: "addCategory" })}>
           + Category
         </button>
-        <button className="btn" onClick={() => onSetAllCollapsed(!anyCollapsed)}>
+        <button className="btn" onClick={() => dispatch({ type: "setAllCollapsed", collapsed: !anyCollapsed })}>
           {anyCollapsed ? "Expand all" : "Collapse all"}
         </button>
         <span className={styles.hint}>
@@ -145,7 +131,7 @@ export default function GradeTable({
               ].join(" ")}
               style={{ ["--depth" as string]: depth }}
               onFocus={() => {
-                if (!selected) onSelect(path);
+                if (!selected) dispatch({ type: "select", path });
               }}
             >
               <div role="cell" className={styles.nameCell}>
@@ -156,7 +142,7 @@ export default function GradeTable({
                     className={styles.chevron}
                     aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${label}`}
                     aria-expanded={!isCollapsed}
-                    onClick={() => onToggleCollapsed(node.id)}
+                    onClick={() => dispatch({ type: "toggleCollapsed", id: node.id })}
                   >
                     {isCollapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />}
                   </button>
@@ -169,7 +155,7 @@ export default function GradeTable({
                     placeholder={node.kind === "item" ? "Item name" : "Category name"}
                     aria-label="Name"
                     data-col="name"
-                    onChange={(name) => onChange(setFields(root, path, { name }))}
+                    onChange={(name) => dispatch({ type: "rename", path, name })}
                   />
                   <span className={styles.meta}>
                     {node.kind === "group" && <span className={styles.desktopMeta}>{subtitleFor(node)}</span>}
@@ -193,7 +179,7 @@ export default function GradeTable({
                     value={node.weight}
                     aria-label={`Weight of ${label}`}
                     data-col="weight"
-                    onChange={(weight) => onChange(setFields(root, path, { weight }))}
+                    onChange={(weight) => dispatch({ type: "setWeight", path, weight })}
                   />
                 )}
               </div>
@@ -208,7 +194,7 @@ export default function GradeTable({
                       placeholder="—"
                       aria-label={`Points earned on ${label}`}
                       data-col="earned"
-                      onChange={(earned) => onChange(setEarned(root, path, earned))}
+                      onChange={(earned) => dispatch({ type: "setEarned", path, earned })}
                     />
                   </div>
                   <div role="cell" className={`${styles.num} ${styles.outOfCell}`}>
@@ -221,7 +207,7 @@ export default function GradeTable({
                       placeholder="100"
                       aria-label={`Points possible on ${label}`}
                       data-col="outOf"
-                      onChange={(possible) => onChange(setPossible(root, path, possible))}
+                      onChange={(possible) => dispatch({ type: "setPossible", path, possible })}
                     />
                   </div>
                 </>
@@ -237,7 +223,7 @@ export default function GradeTable({
               </div>
 
               <div role="cell" className={styles.actionsCell}>
-                <button className="iconBtn" aria-label={`Settings for ${label}`} onClick={() => onSelect(path, true)}>
+                <button className="iconBtn" aria-label={`Settings for ${label}`} onClick={() => onOpenSettings(path)}>
                   <MoreIcon />
                 </button>
               </div>

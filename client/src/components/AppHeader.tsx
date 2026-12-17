@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import useCourses from "../hooks/useCourses";
 import { courseStats, toneChipClass } from "../lib/courseStats";
 import { ChevronDownIcon, LogoIcon, SearchIcon } from "./Icons";
-import NewCourseDialog from "./NewCourseDialog";
+import { useNewCourseDialog } from "./NewCourseDialog";
 import { useToast } from "./Toast";
 import styles from "./AppHeader.module.css";
 
@@ -17,9 +17,9 @@ export default function AppHeader() {
   const match = useMatch("/courses/:title");
   const activeTitle = match?.params.title;
 
+  const openNewCourse = useNewCourseDialog();
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [newOpen, setNewOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [visible, setVisible] = useState<Set<number>>(new Set());
 
@@ -193,7 +193,7 @@ export default function AppHeader() {
                   className="btn btnPrimary"
                   onClick={() => {
                     setMenuOpen(false);
-                    setNewOpen(true);
+                    openNewCourse();
                   }}
                 >
                   + New course
@@ -256,7 +256,6 @@ export default function AppHeader() {
           )}
         </div>
       </div>
-      <NewCourseDialog open={newOpen} onClose={() => setNewOpen(false)} />
     </header>
   );
 }

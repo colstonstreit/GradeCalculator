@@ -1,15 +1,14 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import useCourses from "../hooks/useCourses";
 import { courseStats, toneChipClass } from "../lib/courseStats";
 import { BreakdownBar } from "../components/course/GoalPanel";
-import NewCourseDialog from "../components/NewCourseDialog";
+import { useNewCourseDialog } from "../components/NewCourseDialog";
 import AuthenticatedPage from "../components/AuthenticatedPage";
 import styles from "./CourseList.module.css";
 
 export default function CourseList() {
   const { loggedIn, courses, loaded } = useCourses();
-  const [newOpen, setNewOpen] = useState(false);
+  const openNewCourse = useNewCourseDialog();
 
   if (!loaded) return null;
 
@@ -38,7 +37,7 @@ export default function CourseList() {
               </Link>
             );
           })}
-          <button className={`${styles.card} ${styles.newCard}`} onClick={() => setNewOpen(true)}>
+          <button className={`${styles.card} ${styles.newCard}`} onClick={openNewCourse}>
             + New course
           </button>
         </div>
@@ -47,7 +46,6 @@ export default function CourseList() {
           <p className={styles.empty}>No courses yet. Create one to start tracking your grade.</p>
         )}
       </main>
-      <NewCourseDialog open={newOpen} onClose={() => setNewOpen(false)} />
     </AuthenticatedPage>
   );
 }

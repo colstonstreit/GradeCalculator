@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { editorReducer, initEditor, type EditorAction, type EditorState } from "./courseEditor";
+import { normalizeCourse } from "./courseFormat";
+import { getAt } from "./treeUtil";
+import * as fx from "./testFixtures";
+
+const open = (saved: unknown): EditorState => initEditor(normalizeCourse(saved));
+const run = (state: EditorState, ...actions: EditorAction[]) => actions.reduce(editorReducer, state);
+const names = (state: EditorState, path: number[] = []) => {
+  const node = getAt(state.course.root, path);
+  return node?.kind === "group" ? node.children.map((c) => c.name) : [];
+};
+
+describe("editorReducer: editing fields", () => {
+  it("changes only the field it names", () => {
+    const before = open(fx.customWeights);
+    const after = run(before, { type: "setEarned", path: [2], earned: 70 }, { type: "rename", path: [0], name: "HW" });
+    expect(getAt(after.course.root, [2])).toMatchObject({ name: "Final", earned: 70 });
+    expect(names(after)).toEqual(["HW", "Midterm", "Final"]);
+    // The old state is left as it was
+    expect(getAt(before.course.root, [2])).toMatchObject({ earned: null });
+  });
+
+  it("sets course-wide fields", () => {
+    const state = run(open(fx.customWeights), { type: "setTitle", title: "Renamed" }, { type: "setTarget", target: null });
+    expect(state.course).toMatchObject({ title: "Renamed", target: null });
+  });
+});
+
+describe("editorReducer: adding rows", () => {
+  it("adds an item after the selected item, selects it and asks for focus", () => {
+    const state = run(open(fx.customWeights), { type: "select", path: [0] }, { type: "addItem" });
+    expect(names(state)).toEqual(["Homework", "", "Midterm", "Final"]);
+    expect(state.selectedPath).toEqual([1]);
+    expect(state.focusId).toBe(getAt(state.course.root, [1])?.id);
+  });
+
+  it("adds an item inside a selected category and unfolds it", () => {
+    const start = open(fx.nested);
+    const homeworkId = getAt(start.course.root, [0])?.id ?? -1;
+    const state = run(start, { type: "toggleCollapsed", id: homeworkId }, { type: "select", path: [0] }, { type: "addItem" });
+    expect(names(state, [0])).toEqual(["HW 1", "HW 2", ""]);
+    expect(state.selectedPath).toEqual([0, 2]);
+    expect(state.collapsed.has(homeworkId)).toBe(false);
+  });
+
+  it("adds at the end of the course when nothing is selected", () => {
+    expect(names(run(open(fx.customWeights), { type: "addItem" }))).toEqual(["Homework", "Midterm", "Final", ""]);
+  });
+
+  it("adds a category and selects it", () => {
+    const state = run(open(fx.customWeights), { type: "addCategory" });
+    const added = getAt(state.course.root, [3]);
+    expect(added?.kind).toBe("group");
+    expect(state.selectedPath).toEqual([3]);
+    expect(state.focusId).toBe(added?.id);
+  });
+
+  it("turns an item into a category when sub-items are added to it", () => {
+    const state = run(open(fx.customWeights), { type: "addItems", path: [0], names: ["HW 1", "HW 2"] });
+    expect(names(state, [0])).toEqual(["HW 1", "HW 2"]);
+  });
+
+  it("forgets the focus request once handled", () => {
+    expect(run(open(fx.customWeights), { type: "addItem" }, { type: "focused" }).focusId).toBeNull();
+  });
+});
+
+describe("editorReducer: moving and deleting", () => {
+  it("keeps the moved row selected", () => {
+    const state = run(open(fx.customWeights), { type: "move", path: [0], dir: 1 });
+    expect(names(state)).toEqual(["Midterm", "Homework", "Final"]);
+    expect(state.selectedPath).toEqual([1]);
+  });
+
+  it("ignores moves past either end", () => {
+    const start = open(fx.customWeights);
+    expect(run(start, { type: "move", path: [0], dir: -1 })).toBe(start);
+  });
+
+  it("deletes a row and selects its category", () => {
+    const state = run(open(fx.nested), { type: "select", path: [0, 1] }, { type: "delete", path: [0, 1] });
+    expect(names(state, [0])).toEqual(["HW 1"]);
+    expect(state.selectedPath).toEqual([0]);
+  });
+
+  it("leaves everything alone when a row can't be deleted", () => {
+    const start = open(fx.onlyOneNonBonus);
+    expect(run(start, { type: "delete", path: [0, 0] })).toBe(start);
+  });
+});
+
+describe("editorReducer: folding", () => {
+  it("folds every top-level category, then unfolds them all", () => {
+    const start = open(fx.nested);
+    const folded = run(start, { type: "setAllCollapsed", collapsed: true });
+    expect([...folded.collapsed]).toEqual([getAt(start.course.root, [0])?.id]);
+    expect(run(folded, { type: "setAllCollapsed", collapsed: false }).collapsed.size).toBe(0);
+  });
+});

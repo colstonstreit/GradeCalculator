@@ -22,14 +22,15 @@ function saveKey(course: Course): string {
  * The caller must remount per course (key it by title) so a pending save never crosses courses.
  * Returns an error message for problems the user must fix (e.g. a bad course name).
  */
-export default function useAutosave(originalTitle: string, course: Course | null): { titleError: string; flush: () => void; stop: () => void } {
+export default function useAutosave(originalTitle: string, course: Course): { titleError: string; flush: () => void; stop: () => void } {
   const { store, replaceCourse, setSaveStatus } = useCourses();
   const navigate = useNavigate();
   const [titleError, setTitleError] = useState("");
 
   const savedTitle = useRef(originalTitle);
-  const savedKey = useRef<string | null>(null);
-  const latest = useRef<Course | null>(course);
+  /** What's stored now, to compare edits against. The course starts out exactly as loaded. */
+  const savedKey = useRef(saveKey(snapshot(course)));
+  const latest = useRef(course);
   const inFlight = useRef(false);
   const stopped = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -40,10 +41,9 @@ export default function useAutosave(originalTitle: string, course: Course | null
 
   const save = useCallback(async () => {
     clearTimeout(timer.current);
-    const current = latest.current;
-    if (!current || inFlight.current || stopped.current) return;
+    if (inFlight.current || stopped.current) return;
 
-    const data = snapshot(current);
+    const data = snapshot(latest.current);
     const key = saveKey(data);
     if (key === savedKey.current) return;
 
@@ -75,20 +75,14 @@ export default function useAutosave(originalTitle: string, course: Course | null
     }
 
     // Something changed while we were saving
-    if (latest.current && saveKey(snapshot(latest.current)) !== savedKey.current) {
+    if (saveKey(snapshot(latest.current)) !== savedKey.current) {
       timer.current = setTimeout(save, DEBOUNCE_MS);
     }
   }, [store, navigate, replaceCourse, setSaveStatus]);
 
   // Debounce changes
   useEffect(() => {
-    if (!course) return;
     const key = saveKey(snapshot(course));
-    if (savedKey.current === null) {
-      // First render with loaded data: that's what's already stored
-      savedKey.current = key;
-      return;
-    }
     if (key === savedKey.current || stopped.current) return;
     setSaveStatus("saving");
     clearTimeout(timer.current);

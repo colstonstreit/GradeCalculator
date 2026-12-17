@@ -9,8 +9,6 @@ import * as ArrayUtil from "./arrayUtil";
 /** A node's location: the child indexes to follow from the root. The root itself is []. */
 export type Path = number[];
 
-export type EditResult = { ok: true; root: Group } | { ok: false; error: string };
-
 export function getAt(root: Group, path: Path): GradeNode | undefined {
   let node: GradeNode | undefined = root;
   for (const idx of path) {
@@ -87,25 +85,37 @@ export function setPossible(root: Group, path: Path, possible: number): Group {
   );
 }
 
-export function deleteNode(root: Group, path: Path): EditResult {
-  if (path.length === 0) return { ok: false, error: "The course itself can't be deleted here." };
+/** Why the node at `path` can't be deleted, or null if it can. */
+export function deleteProblem(root: Group, path: Path): string | null {
+  if (path.length === 0) return "The course itself can't be deleted here.";
   const pPath = parentPath(path);
-  const idx = path[path.length - 1];
   const parent = getGroupAt(root, pPath);
-  if (!parent) return { ok: false, error: "That item no longer exists." };
+  const node = getAt(root, path);
+  if (!parent || !node) return "That item no longer exists.";
+  if (parent.children.length === 1) {
+    // Deleting a category's last child is fine (the category turns back into an item), but not the course's
+    return pPath.length === 0 ? "A course needs at least one category." : null;
+  }
+  // Every group needs something that isn't bonus, or there's nothing for the bonus to add to
+  const nonBonus = parent.children.filter((child) => !child.isBonus);
+  if (nonBonus.length === 1 && nonBonus[0] === node) {
+    return `${parent.name || "This category"} needs at least one item that isn't bonus.`;
+  }
+  return null;
+}
+
+/** Deletes the node at `path`. Does nothing if `deleteProblem` gives a reason not to. */
+export function deleteNode(root: Group, path: Path): Group {
+  const parent = getGroupAt(root, parentPath(path));
+  if (!parent || deleteProblem(root, path) !== null) return root;
+  const pPath = parentPath(path);
 
   if (parent.children.length === 1) {
-    if (pPath.length === 0) return { ok: false, error: "A course needs at least one category." };
     // Removing the last child turns the parent back into an ungraded item
     const weight = modeOf(root, pPath) === "points" ? 100 : parent.weight;
-    return { ok: true, root: updateAt(root, pPath, () => groupToItem(parent, weight)) };
+    return updateAt(root, pPath, () => groupToItem(parent, weight));
   }
-
-  const nonBonus = parent.children.filter((child) => !child.isBonus);
-  if (nonBonus.length === 1 && nonBonus[0] === parent.children[idx]) {
-    return { ok: false, error: `You can't delete the only non-bonus item in ${parent.name || "this category"}.` };
-  }
-  return { ok: true, root: setGroupFields(root, pPath, { children: ArrayUtil.deleteFromArray(parent.children, idx) }) };
+  return setGroupFields(root, pPath, { children: ArrayUtil.deleteFromArray(parent.children, path[path.length - 1]) });
 }
 
 /** A new, ungraded item weighted to suit its parent's mode. */

@@ -1,21 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { Group, WeightMode } from "../../types";
 import { MAX_DEPTH } from "../../../../common/course";
-import {
-  addItems,
-  appendChildren,
-  getAt,
-  getGroupAt,
-  isWeightLocked,
-  modeOf,
-  moveNode,
-  setFields,
-  setGroupFields,
-  setWeightMode,
-  toggleBonus,
-  type Path,
-} from "../../lib/treeUtil";
-import { newGroup, newItem } from "../../lib/nodes";
+import type { EditorDispatch } from "../../lib/courseEditor";
+import { deleteProblem, getAt, getGroupAt, isWeightLocked, modeOf, type Path } from "../../lib/treeUtil";
 import { NumberInput, TextInput, nameRegex } from "../Inputs";
 import { ArrowDownIcon, ArrowUpIcon, TrashIcon } from "../Icons";
 import styles from "./SettingsPanel.module.css";
@@ -23,8 +10,7 @@ import styles from "./SettingsPanel.module.css";
 interface SettingsPanelProps {
   root: Group;
   path: Path;
-  onChange: (root: Group, select?: Path) => void;
-  onDelete: (path: Path) => void;
+  dispatch: EditorDispatch;
   /** Phones: whether the bottom sheet is showing */
   sheetOpen: boolean;
   onCloseSheet: () => void;
@@ -36,15 +22,15 @@ const MODE_OPTIONS: { value: WeightMode; label: string }[] = [
   { value: "points", label: "By points" },
 ];
 
-export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpen, onCloseSheet }: SettingsPanelProps) {
+export default function SettingsPanel({ root, path, dispatch, sheetOpen, onCloseSheet }: SettingsPanelProps) {
   const node = getAt(root, path);
-  const [addOpen, setAddOpen] = useState(false);
+  const deleteReasonId = useId();
+  // The "Add items" form belongs to one row: selecting another closes it
+  const pathKey = path.join(".");
+  const [addFormFor, setAddFormFor] = useState<string | null>(null);
+  const addOpen = addFormFor === pathKey;
   const [addCount, setAddCount] = useState("3");
   const [addPrefix, setAddPrefix] = useState("");
-
-  useEffect(() => {
-    setAddOpen(false);
-  }, [path]);
 
   useEffect(() => {
     if (!sheetOpen) return;
@@ -66,6 +52,7 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
   const siblings = parent?.children ?? [];
   const idx = path[path.length - 1];
   const title = isRoot ? "Course settings" : node.name || "Untitled";
+  const deleteReason = isRoot ? null : deleteProblem(root, path);
 
   const crumbs = path.slice(0, -1).map((_, i) => getAt(root, path.slice(0, i + 1))?.name || "Untitled");
 
@@ -74,15 +61,9 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
     if (!count || count < 1 || count > 50) return;
     const prefix = addPrefix.trim() || "Item";
     const names = Array.from({ length: count }, (_, i) => `${prefix} ${childCount + 1 + i}`);
-    onChange(addItems(root, path, names).root);
-    setAddOpen(false);
+    dispatch({ type: "addItems", path, names });
+    setAddFormFor(null);
     setAddPrefix("");
-  }
-
-  function addSubcategory() {
-    const group = newGroup({ name: "New category", weight: mode === "points" ? 100 : 1, children: [newItem({ name: "Item 1" })] });
-    const result = appendChildren(root, path, [group]);
-    onChange(result.root, result.path);
   }
 
   return (
@@ -120,7 +101,7 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
               className={`input ${styles.nameInput}`}
               regex={nameRegex}
               value={node.name}
-              onChange={(name) => onChange(setFields(root, path, { name }))}
+              onChange={(name) => dispatch({ type: "rename", path, name })}
             />
           </label>
         )}
@@ -136,7 +117,7 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
               <NumberInput
                 className={`input ${styles.numInput}`}
                 value={node.weight}
-                onChange={(weight) => onChange(setFields(root, path, { weight }))}
+                onChange={(weight) => dispatch({ type: "setWeight", path, weight })}
               />
             )}
           </label>
@@ -152,7 +133,7 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
                     key={o.value}
                     type="button"
                     aria-pressed={mode === o.value}
-                    onClick={() => onChange(setWeightMode(root, path, o.value))}
+                    onClick={() => dispatch({ type: "setWeightMode", path, mode: o.value })}
                   >
                     {o.label}
                   </button>
@@ -171,7 +152,7 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
                 inputMode="numeric"
                 disabled={mode !== "equal"}
                 value={node.dropCount}
-                onChange={(dropCount) => onChange(setGroupFields(root, path, { dropCount }))}
+                onChange={(dropCount) => dispatch({ type: "setDropCount", path, dropCount })}
               />
             </label>
 
@@ -181,7 +162,7 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
                 type="checkbox"
                 className={styles.check}
                 checked={node.capped}
-                onChange={() => onChange(setGroupFields(root, path, { capped: !node.capped }))}
+                onChange={() => dispatch({ type: "setCapped", path, capped: !node.capped })}
               />
             </label>
           </>
@@ -192,7 +173,7 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
             <span>
               Bonus <small className={styles.hint}>Adds on top without raising the total</small>
             </span>
-            <input type="checkbox" className={styles.check} checked={node.isBonus} onChange={() => onChange(toggleBonus(root, path))} />
+            <input type="checkbox" className={styles.check} checked={node.isBonus} onChange={() => dispatch({ type: "toggleBonus", path })} />
           </label>
         )}
 
@@ -232,7 +213,7 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
                   {isLeaf ? ` inside ${title}, turning it into a category.` : ""}
                 </p>
                 <div className={styles.row2}>
-                  <button type="button" className="btn" onClick={() => setAddOpen(false)}>
+                  <button type="button" className="btn" onClick={() => setAddFormFor(null)}>
                     Cancel
                   </button>
                   <button type="submit" className="btn btnPrimary">
@@ -241,12 +222,12 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
                 </div>
               </form>
             ) : (
-              <button className="btn" onClick={() => setAddOpen(true)}>
+              <button className="btn" onClick={() => setAddFormFor(pathKey)}>
                 + Add items…
               </button>
             ))}
           {canHaveSubcategory && (
-            <button className="btn" onClick={addSubcategory}>
+            <button className="btn" onClick={() => dispatch({ type: "addSubcategory", path })}>
               + Add sub-category
             </button>
           )}
@@ -255,29 +236,38 @@ export default function SettingsPanel({ root, path, onChange, onDelete, sheetOpe
               <button
                 className="btn"
                 disabled={idx === 0}
-                onClick={() => {
-                  const r = moveNode(root, path, -1);
-                  if (r) onChange(r.root, r.path);
-                }}
+                onClick={() => dispatch({ type: "move", path, dir: -1 })}
               >
                 <ArrowUpIcon size={16} /> Move up
               </button>
               <button
                 className="btn"
                 disabled={idx === siblings.length - 1}
-                onClick={() => {
-                  const r = moveNode(root, path, 1);
-                  if (r) onChange(r.root, r.path);
-                }}
+                onClick={() => dispatch({ type: "move", path, dir: 1 })}
               >
                 <ArrowDownIcon size={16} /> Move down
               </button>
             </div>
           )}
           {!isRoot && (
-            <button className="btn btnDanger" onClick={() => onDelete(path)}>
-              <TrashIcon size={16} /> Delete {node.name || (isLeaf ? "item" : "category")}
-            </button>
+            <>
+              <button
+                className="btn btnDanger"
+                disabled={deleteReason !== null}
+                aria-describedby={deleteReason ? deleteReasonId : undefined}
+                onClick={() => {
+                  dispatch({ type: "delete", path });
+                  onCloseSheet();
+                }}
+              >
+                <TrashIcon size={16} /> Delete {node.name || (isLeaf ? "item" : "category")}
+              </button>
+              {deleteReason && (
+                <p id={deleteReasonId} className={styles.preview}>
+                  {deleteReason}
+                </p>
+              )}
+            </>
           )}
         </div>
       </aside>
