@@ -81,9 +81,7 @@ export function CoursesProvider({ loggedIn, children }: { loggedIn: boolean; chi
 
   const replaceCourse = useCallback((originalTitle: string, course: Course | null) => {
     setCourses((prev) =>
-      course === null
-        ? prev.filter((c) => c.title !== originalTitle)
-        : prev.map((c) => (c.title === originalTitle ? course : c))
+      course === null ? prev.filter((c) => c.title !== originalTitle) : prev.map((c) => (c.title === originalTitle ? course : c))
     );
   }, []);
 

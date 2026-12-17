@@ -85,7 +85,16 @@ describe("courseBodyProblem", () => {
   });
 
   it("rejects too many nodes", () => {
-    expect(courseBodyProblem(withRoot(group("Root", Array.from({ length: 1000 }, (_, i) => item(`Item ${i}`)))))).not.toBeNull();
+    expect(
+      courseBodyProblem(
+        withRoot(
+          group(
+            "Root",
+            Array.from({ length: 1000 }, (_, i) => item(`Item ${i}`))
+          )
+        )
+      )
+    ).not.toBeNull();
   });
 
   it("rejects the old format and bad top-level fields", () => {

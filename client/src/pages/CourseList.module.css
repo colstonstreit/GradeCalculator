@@ -28,7 +28,9 @@
   padding: 18px 20px;
   color: var(--ink);
   text-decoration: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 .card:hover {
   color: var(--ink);

@@ -35,7 +35,7 @@ Students enter their scores as the semester goes and set a target grade. The app
 | -------- | ------------------------------------------------------------------------ |
 | Frontend | React 19, TypeScript, Vite, React Router, CSS Modules                    |
 | Backend  | Node.js, Express 5, TypeScript, MongoDB                                  |
-| Quality  | Vitest (client and server), ESLint, strict TypeScript                    |
+| Quality  | Vitest (client and server), ESLint, Prettier, strict TypeScript          |
 | CI/CD    | GitHub Actions: checks run on every PR, and the client deploys to GitHub Pages |
 
 ## Project structure
@@ -69,7 +69,7 @@ For hot reloading, also run `npm run dev` in `client/` and use http://localhost:
 
 To run the compiled server, run `npm run build && npm start` from `server/`.
 
-**Tests:** run `npm test` in `client/` or `server/`.
+**Tests:** run `npm test` in `client/` or `server/`. **Formatting:** `npm run format` in either one applies [Prettier](https://prettier.io/) (the server's also covers `common/`).
 
 When hosting the server, also set:
 - `NODE_ENV=production`, so the login cookie is only sent over HTTPS.
@@ -77,4 +77,4 @@ When hosting the server, also set:
 
 ## Deployment
 
-Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). It type-checks, tests and builds the server, then lints, tests and builds the client. **Only the client build (`client/build`) is deployed to GitHub Pages.** The server is built and tested in CI but not deployed. Pull requests run the same checks without deploying.
+Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). It checks formatting, then type-checks, tests and builds the server, and lints, tests and builds the client. **Only the client build (`client/build`) is deployed to GitHub Pages.** The server is built and tested in CI but not deployed. Pull requests run the same checks without deploying.

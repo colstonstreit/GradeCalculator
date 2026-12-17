@@ -9,8 +9,8 @@ export default function LandingPage() {
     <main className={styles.landing}>
       <h1 className={styles.hero}>Know where your grade stands, and what it'll take to get where you want.</h1>
       <p className={styles.lead}>
-        Enter your scores as the semester goes, set a target grade, and see the average you need on everything that's
-        left. Nested categories, dropped assignments, bonus work and point-based grading all count correctly.
+        Enter your scores as the semester goes, set a target grade, and see the average you need on everything that's left. Nested
+        categories, dropped assignments, bonus work and point-based grading all count correctly.
       </p>
       <div className={styles.ctaRow}>
         {loggedIn ? (
@@ -31,9 +31,7 @@ export default function LandingPage() {
           </>
         )}
       </div>
-      {!loggedIn && (
-        <p className={styles.footnote}>Offline courses are saved in this browser only.</p>
-      )}
+      {!loggedIn && <p className={styles.footnote}>Offline courses are saved in this browser only.</p>}
     </main>
   );
 }

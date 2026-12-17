@@ -161,7 +161,12 @@ export const singleChildGroup = {
     name: "Root",
     weight: 100,
     children: [
-      { name: "Labs", weight: 40, childrenWeightMode: "customizable", children: [{ name: "Lab 1", weight: 1, pointsNum: 50, pointsDenom: 100 }] },
+      {
+        name: "Labs",
+        weight: 40,
+        childrenWeightMode: "customizable",
+        children: [{ name: "Lab 1", weight: 1, pointsNum: 50, pointsDenom: 100 }],
+      },
       { name: "Exam", weight: 60, pointsNum: null, pointsDenom: 100 },
     ],
   },

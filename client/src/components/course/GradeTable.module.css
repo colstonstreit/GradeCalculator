@@ -86,12 +86,7 @@
   gap: 2px;
   min-width: 0;
   padding: 4px 0 4px calc(8px + var(--depth) * 24px);
-  background-image: repeating-linear-gradient(
-    to right,
-    transparent 0 19px,
-    var(--border-strong) 19px 20px,
-    transparent 20px 24px
-  );
+  background-image: repeating-linear-gradient(to right, transparent 0 19px, var(--border-strong) 19px 20px, transparent 20px 24px);
   background-size: calc(var(--depth) * 24px) 100%;
   background-position: 8px 0;
   background-repeat: no-repeat;
@@ -247,12 +242,7 @@
     grid-column: 1;
     padding-left: calc(4px + var(--depth) * 16px);
     background-size: calc(var(--depth) * 16px) 100%;
-    background-image: repeating-linear-gradient(
-      to right,
-      transparent 0 11px,
-      var(--border-strong) 11px 13px,
-      transparent 13px 16px
-    );
+    background-image: repeating-linear-gradient(to right, transparent 0 11px, var(--border-strong) 11px 13px, transparent 13px 16px);
     background-position: 4px 0;
   }
   .nameStack {

@@ -154,12 +154,7 @@ export default function CourseEditor({ initialCourse }: { initialCourse: Course 
             <DownloadIcon size={16} /> Export
           </button>
           <div className={styles.menuWrap} ref={menuRef}>
-            <button
-              className="btn"
-              aria-label="More course actions"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((o) => !o)}
-            >
+            <button className="btn" aria-label="More course actions" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
               <MoreIcon />
             </button>
             {menuOpen && (
@@ -217,7 +212,12 @@ export default function CourseEditor({ initialCourse }: { initialCourse: Course 
           <SettingsPanel root={root} path={panelPath} dispatch={dispatch} sheetOpen={sheetOpen} onCloseSheet={() => setSheetOpen(false)} />
         </div>
 
-        <WhatIf root={root} target={target} settings={course.whatIf} onSettingsChange={(whatIf) => dispatch({ type: "setWhatIf", whatIf })} />
+        <WhatIf
+          root={root}
+          target={target}
+          settings={course.whatIf}
+          onSettingsChange={(whatIf) => dispatch({ type: "setWhatIf", whatIf })}
+        />
       </main>
 
       <Dialog
@@ -235,7 +235,10 @@ export default function CourseEditor({ initialCourse }: { initialCourse: Course 
           </>
         }
       >
-        <p>Download "{course.title}" as a file you can import later or share. A template keeps the categories and weights but leaves out your scores.</p>
+        <p>
+          Download "{course.title}" as a file you can import later or share. A template keeps the categories and weights but leaves out your
+          scores.
+        </p>
       </Dialog>
 
       <Dialog

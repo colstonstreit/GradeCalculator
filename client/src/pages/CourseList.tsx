@@ -42,9 +42,7 @@ export default function CourseList() {
           </button>
         </div>
 
-        {courses.length === 0 && (
-          <p className={styles.empty}>No courses yet. Create one to start tracking your grade.</p>
-        )}
+        {courses.length === 0 && <p className={styles.empty}>No courses yet. Create one to start tracking your grade.</p>}
       </main>
     </AuthenticatedPage>
   );

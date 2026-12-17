@@ -28,8 +28,7 @@ function preloadFonts(): Plugin {
         return PRELOADED_FONTS.map((path) => tag(`/node_modules/${path}`));
       }
       const emitted = Object.values(ctx.bundle).filter(
-        (chunk) =>
-          chunk.type === "asset" && chunk.originalFileNames.some((name) => fileNames.some((f) => name.endsWith(f)))
+        (chunk) => chunk.type === "asset" && chunk.originalFileNames.some((name) => fileNames.some((f) => name.endsWith(f)))
       );
       if (emitted.length !== PRELOADED_FONTS.length) {
         this.warn(`Expected ${PRELOADED_FONTS.length} preloaded fonts in the bundle, found ${emitted.length}.`);

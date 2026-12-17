@@ -3,9 +3,7 @@ import crypto from "crypto";
 const KEY_LENGTH = 64;
 
 function scrypt(password: string, salt: Buffer, keyLength: number): Promise<Buffer> {
-  return new Promise((resolve, reject) =>
-    crypto.scrypt(password, salt, keyLength, (err, key) => (err ? reject(err) : resolve(key)))
-  );
+  return new Promise((resolve, reject) => crypto.scrypt(password, salt, keyLength, (err, key) => (err ? reject(err) : resolve(key))));
 }
 
 /**

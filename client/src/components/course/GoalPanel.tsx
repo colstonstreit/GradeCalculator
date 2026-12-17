@@ -36,8 +36,8 @@ export function GoalSentence({ need, target }: { need: RequiredAverage | null; t
     case "needed":
       return (
         <p className={styles.sentence}>
-          To hit {t}, you need an average of <b className={styles.need}>{formatNeeded(need.value)}%</b> on the{" "}
-          <b>{need.count}</b> ungraded {need.count === 1 ? "item" : "items"}.
+          To hit {t}, you need an average of <b className={styles.need}>{formatNeeded(need.value)}%</b> on the <b>{need.count}</b> ungraded{" "}
+          {need.count === 1 ? "item" : "items"}.
         </p>
       );
   }

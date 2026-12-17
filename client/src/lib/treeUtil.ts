@@ -149,7 +149,11 @@ export function appendChildren(root: Group, path: Path, additions: GradeNode[]):
 export function addItems(root: Group, path: Path, names: string[]): { root: Group; path: Path } {
   const node = getAt(root, path);
   const mode = node?.kind === "group" ? node.weightMode : "custom";
-  return appendChildren(root, path, names.map((name) => freshItem(mode, name)));
+  return appendChildren(
+    root,
+    path,
+    names.map((name) => freshItem(mode, name))
+  );
 }
 
 export function moveNode(root: Group, path: Path, dir: -1 | 1): { root: Group; path: Path } | null {

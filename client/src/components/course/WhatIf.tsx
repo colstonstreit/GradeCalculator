@@ -349,7 +349,8 @@ export default function WhatIf({ root, target, settings, onSettingsChange }: Wha
   const possibleOf = (name: string) => ungradedItems(root).find((item) => item.name === name)?.possible ?? 100;
 
   // Use the saved axes while those items are still ungraded, and fill any gap with the first other ungraded item
-  const xAxis = settings.xAxis !== null && names.includes(settings.xAxis) ? settings.xAxis : (names.find((n) => n !== settings.yAxis) ?? null);
+  const xAxis =
+    settings.xAxis !== null && names.includes(settings.xAxis) ? settings.xAxis : (names.find((n) => n !== settings.yAxis) ?? null);
   const yAxis =
     settings.yAxis !== null && names.includes(settings.yAxis) && settings.yAxis !== xAxis
       ? settings.yAxis

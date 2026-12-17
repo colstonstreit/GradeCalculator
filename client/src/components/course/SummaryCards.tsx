@@ -12,15 +12,7 @@ interface SummaryCardsProps {
   total: number;
 }
 
-export default function SummaryCards({
-  score,
-  scoreText,
-  cappedNote,
-  target,
-  onTargetChange,
-  graded,
-  total,
-}: SummaryCardsProps) {
+export default function SummaryCards({ score, scoreText, cappedNote, target, onTargetChange, graded, total }: SummaryCardsProps) {
   const ring = Math.max(0, Math.min(100, score ?? 0));
   const onTrack = score !== null && target !== null ? score >= target : null;
 
@@ -66,9 +58,7 @@ export default function SummaryCards({
             />
             %
           </span>
-          {onTrack !== null && (
-            <span className={`pill ${onTrack ? "chipGood" : "chipWarn"}`}>{onTrack ? "On track" : "Below target"}</span>
-          )}
+          {onTrack !== null && <span className={`pill ${onTrack ? "chipGood" : "chipWarn"}`}>{onTrack ? "On track" : "Below target"}</span>}
         </div>
       </div>
 

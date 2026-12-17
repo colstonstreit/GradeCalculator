@@ -125,9 +125,7 @@ export default function AppHeader() {
                 tabRefs.current[idx] = el;
               }}
               to={`/courses/${encodeURIComponent(course.title)}`}
-              className={({ isActive }) =>
-                `${styles.tab} ${isActive ? styles.tabActive : ""} ${visible.has(idx) ? "" : styles.tabHidden}`
-              }
+              className={({ isActive }) => `${styles.tab} ${isActive ? styles.tabActive : ""} ${visible.has(idx) ? "" : styles.tabHidden}`}
               aria-hidden={!visible.has(idx)}
               tabIndex={visible.has(idx) ? undefined : -1}
             >
@@ -138,12 +136,7 @@ export default function AppHeader() {
 
         <div className={`${styles.menuWrap} ${styles.switcherWrap}`} ref={menuRef}>
           {/* Desktop: "+N more" (or "+ New" when everything fits). Mobile: a full course switcher. */}
-          <button
-            className={styles.moreBtn}
-            aria-expanded={menuOpen}
-            aria-haspopup="dialog"
-            onClick={() => setMenuOpen((o) => !o)}
-          >
+          <button className={styles.moreBtn} aria-expanded={menuOpen} aria-haspopup="dialog" onClick={() => setMenuOpen((o) => !o)}>
             <span className={styles.moreDesktop}>{hiddenCount > 0 ? `+${hiddenCount} more` : "All courses"}</span>
             <span className={styles.moreMobile}>
               {activeCourse ? (
@@ -217,9 +210,7 @@ export default function AppHeader() {
         </div>
 
         <div className={styles.right}>
-          {statusText && (
-            <span className={`${styles.status} ${saveStatus === "error" ? styles.statusError : ""}`}>{statusText}</span>
-          )}
+          {statusText && <span className={`${styles.status} ${saveStatus === "error" ? styles.statusError : ""}`}>{statusText}</span>}
           {!loggedIn && (
             <span className={styles.offline} title="Courses are saved in this browser only">
               Offline
@@ -227,12 +218,7 @@ export default function AppHeader() {
           )}
           {loggedIn ? (
             <div className={styles.menuWrap} ref={accountRef}>
-              <button
-                className={styles.avatar}
-                aria-label="Account"
-                aria-expanded={accountOpen}
-                onClick={() => setAccountOpen((o) => !o)}
-              >
+              <button className={styles.avatar} aria-label="Account" aria-expanded={accountOpen} onClick={() => setAccountOpen((o) => !o)}>
                 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <circle cx="12" cy="8" r="4" />
                   <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />

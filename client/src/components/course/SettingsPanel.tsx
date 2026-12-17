@@ -173,7 +173,12 @@ export default function SettingsPanel({ root, path, dispatch, sheetOpen, onClose
             <span>
               Bonus <small className={styles.hint}>Adds on top without raising the total</small>
             </span>
-            <input type="checkbox" className={styles.check} checked={node.isBonus} onChange={() => dispatch({ type: "toggleBonus", path })} />
+            <input
+              type="checkbox"
+              className={styles.check}
+              checked={node.isBonus}
+              onChange={() => dispatch({ type: "toggleBonus", path })}
+            />
           </label>
         )}
 
@@ -233,18 +238,10 @@ export default function SettingsPanel({ root, path, dispatch, sheetOpen, onClose
           )}
           {!isRoot && (
             <div className={styles.row2}>
-              <button
-                className="btn"
-                disabled={idx === 0}
-                onClick={() => dispatch({ type: "move", path, dir: -1 })}
-              >
+              <button className="btn" disabled={idx === 0} onClick={() => dispatch({ type: "move", path, dir: -1 })}>
                 <ArrowUpIcon size={16} /> Move up
               </button>
-              <button
-                className="btn"
-                disabled={idx === siblings.length - 1}
-                onClick={() => dispatch({ type: "move", path, dir: 1 })}
-              >
+              <button className="btn" disabled={idx === siblings.length - 1} onClick={() => dispatch({ type: "move", path, dir: 1 })}>
                 <ArrowDownIcon size={16} /> Move down
               </button>
             </div>

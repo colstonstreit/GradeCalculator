@@ -6,6 +6,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc",
+    "format": "prettier --write . ../common",
+    "format:check": "prettier --check . ../common",
     "build:client": "cd ../client && npm run build",
     "dev": "npm run build:client && tsx watch server.ts",
     "start": "node dist/server/server.js",
@@ -22,6 +24,7 @@
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
+    "prettier": "3.10.3",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"

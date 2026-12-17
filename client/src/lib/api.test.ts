@@ -3,7 +3,10 @@ import { api, ApiError, fetchLoggedIn, serverMessageOr } from "./api";
 
 /** Makes the next fetch answer with this body and status. */
 function answer(status: number, body: string, contentType: string) {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status, headers: { "Content-Type": contentType } })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(body, { status, headers: { "Content-Type": contentType } }))
+  );
 }
 
 /** The error `promise` rejects with. */
