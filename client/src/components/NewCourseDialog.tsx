@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Dialog from "./Dialog";
 import useCourses from "../hooks/useCourses";
+import { MAX_TITLE_LENGTH } from "../../../common/course";
 
 export default function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { createCourse } = useCourses();
@@ -52,7 +53,7 @@ export default function NewCourseDialog({ open, onClose }: { open: boolean; onCl
           className="input"
           autoFocus
           value={title}
-          maxLength={60}
+          maxLength={MAX_TITLE_LENGTH}
           placeholder="e.g. CS 2110"
           onChange={(e) => {
             setTitle(e.target.value);

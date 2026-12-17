@@ -1,32 +1,25 @@
 /**
- * Converting courses to and from their saved form (localStorage, the server and export files).
+ * Converting courses to and from their saved form (localStorage, the server and export files),
+ * which is defined in common/course.ts.
  *
  * The rest of the app only sees `Course`. Saved data is read through `normalizeCourse`, which also
  * accepts the format used before version 2, and written through `serializeCourse`.
  */
-import type { Course, GradeNode, Group, Item, WeightMode, WhatIfSettings } from "../types";
+import {
+  DEFAULT_TARGET,
+  FORMAT_VERSION,
+  emptyWhatIf,
+  templateCourse,
+  type StoredCourse,
+  type StoredGroup,
+  type StoredNode,
+} from "../../../common/course";
+import type { Course, GradeNode, Group, WeightMode, WhatIfSettings } from "../types";
 import { newGroup, newItem } from "./nodes";
 
-export const FORMAT_VERSION = 2;
-
-/** Used when a saved course has no target at all (e.g. a template export). */
-const DEFAULT_TARGET = 90;
-
-export type StoredItem = Omit<Item, "id">;
-export type StoredGroup = Omit<Group, "id" | "children"> & { children: StoredNode[] };
-export type StoredNode = StoredItem | StoredGroup;
-
-export interface StoredCourse {
-  version: typeof FORMAT_VERSION;
-  title: string;
-  root: StoredGroup;
-  /** Left out of template exports, so importing one gives the default target. */
-  target?: number | null;
-  whatIf?: WhatIfSettings;
-}
-
-export function emptyWhatIf(): WhatIfSettings {
-  return { xAxis: null, yAxis: null, sliders: {} };
+/** A new course from the template in common/course.ts, the same one the server uses. */
+export function newCourse(title: string): Course {
+  return normalizeCourse(templateCourse(title));
 }
 
 // ---- Writing ----

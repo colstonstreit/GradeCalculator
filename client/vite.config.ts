@@ -50,6 +50,8 @@ export default defineConfig({
   },
   server: {
     port: 3000,
+    // Let the dev server serve ../common, which client and server share
+    fs: { allow: [".."] },
     proxy: {
       "/api": {
         target: "http://localhost:5000",

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Group, WeightMode } from "../../types";
+import { MAX_DEPTH } from "../../../../common/course";
 import {
-  MAX_DEPTH,
   addItems,
   appendChildren,
   getAt,

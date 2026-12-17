@@ -1,7 +1,8 @@
 import { useState, type InputHTMLAttributes } from "react";
+import { MAX_NAME_LENGTH } from "../../../common/course";
 
 export const numRegex = /^([0-9]+((\.)|(\.[0-9]{0,3}))?)?$/;
-export const nameRegex = /^([0-9a-zA-Z &'(),.:#/+-]){0,40}$/;
+export const nameRegex = new RegExp(`^[0-9a-zA-Z &'(),.:#/+-]{0,${MAX_NAME_LENGTH}}$`);
 
 type BaseProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "onBlur">;
 
@@ -40,7 +41,7 @@ export function TextInput({ value, onChange, regex, ...rest }: TextInputProps) {
     <input
       type="text"
       autoComplete="off"
-      maxLength={40}
+      maxLength={MAX_NAME_LENGTH}
       {...rest}
       value={draft}
       onChange={(e) => update(e.target.value)}

@@ -5,13 +5,13 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "types": ["node"],
-    "outDir": "dist",
-    "rootDir": ".",
+    // Checks everything, tests included. The build (tsconfig.build.json) emits all but the tests.
+    "noEmit": true,
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["**/*.ts"],
+  "include": ["**/*.ts", "../common/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

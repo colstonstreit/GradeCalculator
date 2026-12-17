@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Course, GradeNode } from "../types";
-import { normalizeCourse, serializeCourse } from "./courseFormat";
+import { newCourse, normalizeCourse, serializeCourse } from "./courseFormat";
+import { templateCourse } from "../../../common/course";
 import * as fx from "./testFixtures";
 
 /** A node tree with the ids taken out, for comparing two loads of the same course. */
@@ -61,6 +62,12 @@ describe("normalizeCourse (old format)", () => {
     expect(() => normalizeCourse(null)).toThrow();
     expect(() => normalizeCourse({ title: "No root" })).toThrow();
     expect(() => normalizeCourse({ title: "Item root", root: { name: "Root", weight: 1 } })).toThrow();
+  });
+});
+
+describe("newCourse", () => {
+  it("is the common template, the same one the server creates", () => {
+    expect(serializeCourse(newCourse("CS 101"))).toEqual(templateCourse("CS 101"));
   });
 });
 

@@ -1,6 +1,5 @@
-import { newCourse } from "./templateCourse";
 import NetworkAPI, { type NetworkError } from "./networkAPI";
-import { normalizeCourse, serializeCourse } from "./courseFormat";
+import { newCourse, normalizeCourse, serializeCourse } from "./courseFormat";
 import type { Course } from "../types";
 
 // Courses are saved in localStorage when logged out, and on the server when logged in.

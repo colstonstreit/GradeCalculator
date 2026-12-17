@@ -1,7 +1,7 @@
 import express from "express";
 import dbo from "../db/conn";
-import templateCourse from "../db/templateCourse";
-import { courseBodyProblem, titleProblem } from "../validation";
+import { templateCourse } from "../../common/course";
+import { courseBodyProblem, titleProblem } from "../../common/validateCourse";
 
 const courseRouter = express.Router();
 
@@ -45,7 +45,7 @@ courseRouter.post("/", async (req, res) => {
   }
 
   // Add course
-  const newCourse = { ...templateCourse, title: title, userID: req.user.id };
+  const newCourse = { ...templateCourse(title), userID: req.user.id };
 
   await db.collection("Courses").insertOne(newCourse);
   res.status(200).send("Course created successfully.");

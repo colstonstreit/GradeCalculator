@@ -9,9 +9,6 @@ import * as ArrayUtil from "./arrayUtil";
 /** A node's location: the child indexes to follow from the root. The root itself is []. */
 export type Path = number[];
 
-/** The deepest a node may sit (the root's children are at depth 0). */
-export const MAX_DEPTH = 3;
-
 export type EditResult = { ok: true; root: Group } | { ok: false; error: string };
 
 export function getAt(root: Group, path: Path): GradeNode | undefined {

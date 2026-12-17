@@ -5,7 +5,8 @@ import StorageAPI from "../lib/storageAPI";
 import { serializeCourse } from "../lib/courseFormat";
 import { newGroup, newItem } from "../lib/nodes";
 import { calculateScore, displayScore, floor, gradedItems, requiredAverage, ungradedItems } from "../lib/scoreUtil";
-import { MAX_DEPTH, addItems, appendChildren, deleteNode, getAt, insertAfter, withoutScores, type Path } from "../lib/treeUtil";
+import { MAX_DEPTH, MAX_TITLE_LENGTH } from "../../../common/course";
+import { addItems, appendChildren, deleteNode, getAt, insertAfter, withoutScores, type Path } from "../lib/treeUtil";
 import useCourses from "../hooks/useCourses";
 import useAutosave from "../hooks/useAutosave";
 import AuthenticatedPage from "../components/AuthenticatedPage";
@@ -193,7 +194,7 @@ export default function Course({ title }: { title: string }) {
                 className={styles.titleInput}
                 aria-label="Course name"
                 value={titleDraft}
-                maxLength={60}
+                maxLength={MAX_TITLE_LENGTH}
                 size={Math.max(4, titleDraft.length + 1)}
                 onChange={(e) => {
                   setTitleDraft(e.target.value);

@@ -28,10 +28,12 @@ jobs:
             client/package-lock.json
             server/package-lock.json
 
-      - name: Type-check server
+      - name: Type-check, test and build server
         working-directory: server
         run: |
           npm ci
+          npm run typecheck
+          npm test
           npm run build
 
       - name: Lint, test and build client

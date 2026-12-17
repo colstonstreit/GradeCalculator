@@ -4,7 +4,6 @@ import "./env";
 import path from "path";
 import express from "express";
 import cookieParser from "cookie-parser";
-import type { Document, WithoutId } from "mongodb";
 
 import * as auth from "./routes/auth";
 import * as user from "./routes/user";
@@ -48,19 +47,6 @@ app.use("/api/courses", course.router);
 // Default to React App for other routing
 app.use(express.static("../client/build"));
 app.get("/{*splat}", (req, res) => res.sendFile(path.resolve("..", "client", "build", "index.html")));
-
-// Functions to Update Database Objects
-function updateCourses(transformCB: (course: Document) => Document) {
-  const db = dbo.getDb();
-  const courses = db
-    .collection("Courses")
-    .find({})
-    .forEach((course) => {
-      const _id = course._id;
-      const newCourse = transformCB(course);
-      db.collection("Courses").replaceOne({ _id: _id }, newCourse as WithoutId<Document>);
-    });
-}
 
 // Connect to the database before accepting requests, so no request finds it missing
 async function start() {
