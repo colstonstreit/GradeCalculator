@@ -173,6 +173,7 @@ function ScoreChart({ computeScore, target, xName, yName }: ChartProps) {
       const score = computeScore(w.x, w.y);
       return target !== null && score !== null && score >= target;
     };
+    const cutoffs: number[] = [];
     for (let y = 0; y < H; y++) {
       let lo = 0;
       let hi = W;
@@ -181,10 +182,10 @@ function ScoreChart({ computeScore, target, xName, yName }: ChartProps) {
         if (reaches(mid, y)) hi = mid;
         else lo = mid + 1;
       }
-      const cut = lo;
+      const cutoff = lo;
+      cutoffs.push(cutoff);
       for (let x = 0; x < W; x++) {
-        const edge = cut > 0 && cut < W && Math.abs(x - cut) <= dpr;
-        const c = target === null ? NO_TARGET : edge ? EDGE : x < cut ? MISS : REACH;
+        const c = target === null ? NO_TARGET : x < cutoff ? MISS : REACH;
         const i = (y * W + x) * 4;
         img.data[i] = c[0];
         img.data[i + 1] = c[1];
@@ -198,31 +199,58 @@ function ScoreChart({ computeScore, target, xName, yName }: ChartProps) {
     const gaps = [100, 50, 20, 10, 5, 2, 1, 0.5, 0.1, 0.05, 0.01];
     const xGap = gaps.findLast((g) => g >= view.w / 8) ?? 100;
     const yGap = gaps.findLast((g) => g >= view.h / 6) ?? 100;
-    const font = getComputedStyle(canvas).fontFamily || "sans-serif";
-    ctx.font = `500 ${12 * dpr}px ${font}`;
-    ctx.strokeStyle = "rgba(255,255,255,0.9)";
-    ctx.fillStyle = "#4B5563";
+    const xTicks: number[] = [];
+    for (let x = Math.ceil(view.x / xGap) * xGap; x <= view.x + view.w; x += xGap) xTicks.push(x);
+    const yTicks: number[] = [];
+    for (let y = Math.ceil(view.y / yGap) * yGap; y <= view.y + view.h; y += yGap) yTicks.push(y);
+    const isMajor = (v: number) => Math.abs(v) < 1e-9 || Math.abs(v - 100) < 1e-9;
 
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    for (let x = Math.ceil(view.x / xGap) * xGap; x <= view.x + view.w; x += xGap) {
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    for (const x of xTicks) {
       const px = worldToPx(x, 0).x;
-      ctx.lineWidth = (Math.abs(x) < 1e-9 || Math.abs(x - 100) < 1e-9 ? 3 : 1) * dpr;
+      ctx.lineWidth = (isMajor(x) ? 3 : 1) * dpr;
       ctx.beginPath();
       ctx.moveTo(px, 0);
       ctx.lineTo(px, H);
       ctx.stroke();
-      ctx.fillText(`${round(x)}`, px, H - 4 * dpr);
     }
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    for (let y = Math.ceil(view.y / yGap) * yGap; y <= view.y + view.h; y += yGap) {
+    for (const y of yTicks) {
       const py = worldToPx(0, y).y;
-      ctx.lineWidth = (Math.abs(y) < 1e-9 || Math.abs(y - 100) < 1e-9 ? 3 : 1) * dpr;
+      ctx.lineWidth = (isMajor(y) ? 3 : 1) * dpr;
       ctx.beginPath();
       ctx.moveTo(0, py);
       ctx.lineTo(W, py);
       ctx.stroke();
+    }
+
+    // Boundary, drawn after the grid so grid lines don't cover it. Stroking a path through each row's cutoff
+    // keeps the line equally thick at any slope; steps along the canvas's left or right side aren't boundary.
+    if (target !== null) {
+      ctx.strokeStyle = `rgb(${EDGE.join(",")})`;
+      ctx.lineWidth = 2 * dpr;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (let y = 1; y < H; y++) {
+        const a = cutoffs[y - 1];
+        const b = cutoffs[y];
+        if ((a === 0 && b === 0) || (a === W && b === W)) continue;
+        ctx.moveTo(a, y - 0.5);
+        ctx.lineTo(b, y + 0.5);
+      }
+      ctx.stroke();
+    }
+
+    // Grid labels, drawn last so neither the grid nor the boundary covers them
+    const font = getComputedStyle(canvas).fontFamily || "sans-serif";
+    ctx.font = `500 ${12 * dpr}px ${font}`;
+    ctx.fillStyle = "#4B5563";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    for (const x of xTicks) ctx.fillText(`${round(x)}`, worldToPx(x, 0).x, H - 4 * dpr);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    for (const y of yTicks) {
+      const py = worldToPx(0, y).y;
       if (py > 16 * dpr && py < H - 20 * dpr) ctx.fillText(`${round(y)}`, 6 * dpr, py);
     }
 
