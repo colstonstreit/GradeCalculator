@@ -23,7 +23,7 @@ function saveKey(course: Course): string {
  * Returns an error message for problems the user must fix (e.g. a bad course name).
  */
 export default function useAutosave(originalTitle: string, course: Course): { titleError: string; flush: () => void; stop: () => void } {
-  const { store, replaceCourse, setSaveStatus } = useCourses();
+  const { store, replaceCourse, setSaveStatus, whenSaved, addSaver } = useCourses();
   const navigate = useNavigate();
   const [titleError, setTitleError] = useState("");
 
@@ -102,6 +102,17 @@ export default function useAutosave(originalTitle: string, course: Course): { ti
       save();
     };
   }, [save]);
+
+  // Let saveAll (e.g. logging out) save the last edit now instead of after the delay. A save already
+  // in progress is waited for first, since this one would otherwise be skipped while it runs.
+  useEffect(
+    () =>
+      addSaver(async () => {
+        await whenSaved();
+        await save();
+      }),
+    [addSaver, whenSaved, save]
+  );
 
   /** Stop saving for good (e.g. the course was deleted). */
   const stop = useCallback(() => {

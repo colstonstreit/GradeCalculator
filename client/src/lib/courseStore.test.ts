@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { CourseNotFoundError, LocalCourseStore, TitleTakenError } from "./courseStore";
+import { CourseNotFoundError, LocalCourseStore, TitleTakenError, TrackedCourseStore, type CourseStore } from "./courseStore";
+import { newCourse } from "./courseFormat";
 import * as fx from "./testFixtures";
 
 /** Just enough of localStorage for the store. */
@@ -70,5 +71,49 @@ describe("LocalCourseStore", () => {
     const [course] = await store.list();
     expect(course.root.kind).toBe("group");
     expect(course.title).toBe(fx.dropLowest.title);
+  });
+});
+
+describe("TrackedCourseStore", () => {
+  /** A store whose writes finish only when the test says so. */
+  function controlledStore() {
+    const finish: Array<(error?: Error) => void> = [];
+    const write = () => new Promise<void>((resolve, reject) => finish.push((error) => (error ? reject(error) : resolve())));
+    const inner: CourseStore = { list: async () => [], get: async () => newCourse("CS 101"), create: write, update: write, remove: write };
+    return { store: new TrackedCourseStore(inner), finish };
+  }
+  const isDone = async (promise: Promise<void>) => {
+    let done = false;
+    promise.then(() => (done = true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return done;
+  };
+
+  it("settles at once when nothing is being written", async () => {
+    expect(await isDone(controlledStore().store.settled())).toBe(true);
+  });
+
+  it("waits for every write in progress, including ones that fail", async () => {
+    const { store, finish } = controlledStore();
+    const update = store.update("CS 101", newCourse("CS 101"));
+    const remove = store.remove("Old").catch((error: Error) => error.message);
+    const settled = store.settled();
+
+    finish[0]();
+    expect(await isDone(settled)).toBe(false);
+    finish[1](new Error("offline"));
+    expect(await isDone(settled)).toBe(true);
+
+    // Callers still see each write's own result
+    await expect(update).resolves.toBeUndefined();
+    expect(await remove).toBe("offline");
+  });
+
+  it("doesn't wait for writes started after settled() was called", async () => {
+    const { store, finish } = controlledStore();
+    const settled = store.settled();
+    store.create("New");
+    expect(await isDone(settled)).toBe(true);
+    finish[0]();
   });
 });

@@ -7,10 +7,8 @@ import path from "path";
  */
 export function findServerDir(start: string = __dirname): string {
   for (let dir = start; ; dir = path.dirname(dir)) {
-    if (fs.existsSync(path.join(dir, "package.json")))
-      return dir;
-    if (path.dirname(dir) === dir)
-      throw new Error(`No package.json found above ${start}.`);
+    if (fs.existsSync(path.join(dir, "package.json"))) return dir;
+    if (path.dirname(dir) === dir) throw new Error(`No package.json found above ${start}.`);
   }
 }
 

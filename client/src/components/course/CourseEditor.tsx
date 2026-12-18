@@ -9,6 +9,7 @@ import { calculateScore, displayScore, floor, gradedItems, requiredAverage, ungr
 import { getAt, withoutScores, type Path } from "../../lib/treeUtil";
 import useCourses from "../../hooks/useCourses";
 import useAutosave from "../../hooks/useAutosave";
+import useDismiss from "../../hooks/useDismiss";
 import Dialog from "../Dialog";
 import { useToast } from "../Toast";
 import { DownloadIcon, MoreIcon } from "../Icons";
@@ -43,13 +44,7 @@ export default function CourseEditor({ initialCourse }: { initialCourse: Course 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Close the "⋯" menu on outside click
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: PointerEvent) => !menuRef.current?.contains(e.target as Node) && setMenuOpen(false);
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [menuOpen]);
+  useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
 
   // Put the cursor in the name field of a newly added row
   useEffect(() => {

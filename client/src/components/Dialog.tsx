@@ -9,8 +9,8 @@ interface DialogProps {
   children?: ReactNode;
   /** Buttons for the footer. */
   actions?: ReactNode;
-  /** Wrap the body in a form; Enter submits. */
-  onSubmit?: () => void;
+  /** Wrap the body in a form; Enter submits. Gets the form, so its fields can be read. */
+  onSubmit?: (form: HTMLFormElement) => void;
   dismissable?: boolean;
 }
 
@@ -58,7 +58,7 @@ export default function Dialog({ open, title, onClose, children, actions, onSubm
           className={styles.inner}
           onSubmit={(e) => {
             e.preventDefault();
-            onSubmit();
+            onSubmit(e.currentTarget);
           }}
         >
           {body}

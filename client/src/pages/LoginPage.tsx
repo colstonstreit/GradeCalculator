@@ -1,33 +1,21 @@
-import { useState, type SubmitEvent } from "react";
+import { type SubmitEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { api, serverMessageOr } from "../lib/api";
+import useSession from "../hooks/useSession";
+import { CredentialFields, useCredentialsForm } from "../components/CredentialsForm";
 import styles from "./Auth.module.css";
-
-interface LoginFormElements extends HTMLFormElement {
-  username: HTMLInputElement;
-  password: HTMLInputElement;
-}
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { logIn } = useSession();
+  const { error, busy, submit, clearError } = useCredentialsForm(async (credentials) => {
+    await logIn(credentials);
+    navigate("/courses");
+  }, "Can't reach the server right now. You can keep working offline in the meantime.");
 
   function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    const { username, password } = e.currentTarget as LoginFormElements;
-    setBusy(true);
-    setError("");
-    api("POST", "/api/auth/login", { username: username.value, password: password.value })
-      .then(() => {
-        navigate("/courses");
-        navigate(0);
-      })
-      .catch((error: unknown) => {
-        setBusy(false);
-        setError(serverMessageOr(error, "Can't reach the server right now. You can keep working offline in the meantime."));
-      });
+    submit(e.currentTarget);
   }
 
   return (
@@ -36,14 +24,7 @@ export default function LoginPage() {
         <h1>Log in</h1>
         <p className={styles.sub}>Your courses sync to your account.</p>
 
-        <label className={styles.field}>
-          Username
-          <input className="input" required name="username" type="text" autoComplete="username" />
-        </label>
-        <label className={styles.field}>
-          Password
-          <input className="input" required name="password" type="password" autoComplete="current-password" />
-        </label>
+        <CredentialFields kind="login" fieldClassName={styles.field} onEdit={clearError} />
 
         {error && (
           <p className={`fieldError ${styles.error}`} role="alert">

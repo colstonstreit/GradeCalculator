@@ -1,29 +1,20 @@
 import { useState, useEffect, type ReactNode } from "react";
 import useLoginStatus from "../hooks/useLoginStatus";
-import { api, serverMessageOr } from "../lib/api";
+import useSession from "../hooks/useSession";
+import { CredentialFields, useCredentialsForm } from "./CredentialsForm";
 import Dialog from "./Dialog";
 
-interface AuthenticatedPageProps {
-  children?: ReactNode;
-  initiallyLoggedIn: boolean;
-}
-
 /** Wraps pages that save online: if the session expires, asks the user to log in again in place. */
-export default function AuthenticatedPage({ children, initiallyLoggedIn }: AuthenticatedPageProps) {
-  const loggedIn = useLoginStatus(initiallyLoggedIn);
+export default function AuthenticatedPage({ children }: { children?: ReactNode }) {
+  const { loggedIn: startedLoggedIn, logIn } = useSession();
+  const loggedIn = useLoginStatus(startedLoggedIn);
   const [justLoggedIn, setJustLoggedIn] = useState(false);
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const { error, submit, clearError } = useCredentialsForm(logIn, "Can't reach the server right now.");
 
-  function handleSubmit() {
-    setError("");
-    api("POST", "/api/auth/login", { username, password })
-      .then(() => {
-        setJustLoggedIn(true);
-        setPassword("");
-      })
-      .catch((error: unknown) => setError(serverMessageOr(error, "Can't reach the server right now.")));
+  async function handleSubmit(form: HTMLFormElement) {
+    if (!(await submit(form))) return;
+    setJustLoggedIn(true);
+    form.reset();
   }
 
   useEffect(() => {
@@ -34,7 +25,7 @@ export default function AuthenticatedPage({ children, initiallyLoggedIn }: Authe
     <>
       {children}
       <Dialog
-        open={initiallyLoggedIn && !loggedIn && !justLoggedIn}
+        open={startedLoggedIn && !loggedIn && !justLoggedIn}
         title="Please log in again"
         onClose={() => {}}
         dismissable={false}
@@ -46,21 +37,7 @@ export default function AuthenticatedPage({ children, initiallyLoggedIn }: Authe
         }
       >
         <p>Your session expired. Log in to keep saving changes to your account.</p>
-        <label>
-          Username
-          <input className="input" required autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
-        </label>
-        <label>
-          Password
-          <input
-            className="input"
-            required
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
+        <CredentialFields kind="login" onEdit={clearError} />
         {error && <p className="fieldError">{error}</p>}
       </Dialog>
     </>

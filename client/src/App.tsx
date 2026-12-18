@@ -6,7 +6,7 @@ import AppHeader from "./components/AppHeader";
 import { ToastProvider } from "./components/Toast";
 import { CoursesProvider } from "./hooks/useCourses";
 import { NewCourseDialogProvider } from "./components/NewCourseDialog";
-import useInitialLoginStatus from "./hooks/useInitialLoginStatus";
+import { SessionProvider } from "./hooks/useSession";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
@@ -20,12 +20,10 @@ function CourseRoute() {
 }
 
 export default function App() {
-  const loggedIn = useInitialLoginStatus();
-
   return (
     <ToastProvider>
-      {loggedIn !== null && (
-        <CoursesProvider loggedIn={loggedIn}>
+      <SessionProvider>
+        <CoursesProvider>
           <NewCourseDialogProvider>
             <AppHeader />
             <Routes>
@@ -38,7 +36,7 @@ export default function App() {
             </Routes>
           </NewCourseDialogProvider>
         </CoursesProvider>
-      )}
+      </SessionProvider>
     </ToastProvider>
   );
 }

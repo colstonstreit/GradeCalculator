@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useMatch, useNavigate } from "react-router-dom";
-import { api } from "../lib/api";
 import useCourses from "../hooks/useCourses";
+import useDismiss from "../hooks/useDismiss";
+import useSession from "../hooks/useSession";
 import { courseStats, toneChipClass } from "../lib/courseStats";
 import { ChevronDownIcon, LogoIcon, SearchIcon } from "./Icons";
 import { useNewCourseDialog } from "./NewCourseDialog";
@@ -11,7 +12,8 @@ import styles from "./AppHeader.module.css";
 const MORE_BUTTON_WIDTH = 120;
 
 export default function AppHeader() {
-  const { loggedIn, courses, saveStatus, importCourse } = useCourses();
+  const { loggedIn, logOut } = useSession();
+  const { courses, saveStatus, importCourse, saveAll } = useCourses();
   const toast = useToast();
   const navigate = useNavigate();
   const match = useMatch("/courses/:title");
@@ -57,34 +59,16 @@ export default function AppHeader() {
     return () => observer.disconnect();
   }, [courses, stats, activeIdx]);
 
-  // Close popovers on outside click
-  useEffect(() => {
-    if (!menuOpen && !accountOpen) return;
-    function onDown(e: PointerEvent) {
-      const target = e.target as Node;
-      if (menuOpen && !menuRef.current?.contains(target)) setMenuOpen(false);
-      if (accountOpen && !accountRef.current?.contains(target)) setAccountOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setMenuOpen(false);
-        setAccountOpen(false);
-      }
-    }
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen, accountOpen]);
+  useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
+  useDismiss(accountRef, accountOpen, () => setAccountOpen(false));
 
-  function logout() {
-    // Leave either way: if the server didn't hear it, the session still expires on its own
-    api("POST", "/api/auth/logout").finally(() => {
-      navigate("/login");
-      navigate(0);
-    });
+  async function logout() {
+    setAccountOpen(false);
+    navigate("/login");
+    // An open course's last edit must reach the server while the session is still valid. The course page
+    // unmounts after this starts, so its saver is still registered, and any save it starts on the way out is waited for too.
+    await saveAll();
+    await logOut();
   }
 
   function onImport(file: File | undefined) {

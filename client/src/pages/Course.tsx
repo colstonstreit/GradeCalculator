@@ -9,7 +9,7 @@ import { useToast } from "../components/Toast";
 
 /** Course page: loads the course, then hands it to the editor. Mounted once per course (keyed by title in App). */
 export default function Course({ title }: { title: string }) {
-  const { loggedIn, store } = useCourses();
+  const { store } = useCourses();
   const toast = useToast();
   const navigate = useNavigate();
   const [course, setCourse] = useState<CourseData | null>(null);
@@ -24,5 +24,5 @@ export default function Course({ title }: { title: string }) {
       });
   }, [title, store, navigate, toast]);
 
-  return <AuthenticatedPage initiallyLoggedIn={loggedIn}>{course && <CourseEditor initialCourse={course} />}</AuthenticatedPage>;
+  return <AuthenticatedPage>{course && <CourseEditor initialCourse={course} />}</AuthenticatedPage>;
 }

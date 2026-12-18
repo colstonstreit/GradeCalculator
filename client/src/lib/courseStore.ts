@@ -123,3 +123,50 @@ async function titleChecked(request: Promise<unknown>): Promise<void> {
     throw error;
   }
 }
+
+// ---- Knowing when saves have finished ----
+
+/**
+ * Wraps a store and keeps track of its writes in progress, so something that ends the session
+ * (logging out) can wait for the last save to reach the server first.
+ */
+export class TrackedCourseStore implements CourseStore {
+  private readonly pending = new Set<Promise<void>>();
+
+  constructor(private readonly inner: CourseStore) {}
+
+  list(): Promise<Course[]> {
+    return this.inner.list();
+  }
+
+  get(title: string): Promise<Course> {
+    return this.inner.get(title);
+  }
+
+  create(title: string): Promise<void> {
+    return this.track(this.inner.create(title));
+  }
+
+  update(originalTitle: string, course: Course): Promise<void> {
+    return this.track(this.inner.update(originalTitle, course));
+  }
+
+  remove(title: string): Promise<void> {
+    return this.track(this.inner.remove(title));
+  }
+
+  /** Resolves once every write started so far has finished, whether or not it succeeded. */
+  async settled(): Promise<void> {
+    await Promise.allSettled([...this.pending]);
+  }
+
+  private track(write: Promise<void>): Promise<void> {
+    this.pending.add(write);
+    // The caller handles failures; this only notes when the write is over
+    write.then(
+      () => this.pending.delete(write),
+      () => this.pending.delete(write)
+    );
+    return write;
+  }
+}

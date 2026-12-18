@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import useCourses from "../hooks/useCourses";
+import useSession from "../hooks/useSession";
 import { courseStats, toneChipClass } from "../lib/courseStats";
 import { BreakdownBar } from "../components/course/GoalPanel";
 import { useNewCourseDialog } from "../components/NewCourseDialog";
@@ -7,13 +8,14 @@ import AuthenticatedPage from "../components/AuthenticatedPage";
 import styles from "./CourseList.module.css";
 
 export default function CourseList() {
-  const { loggedIn, courses, loaded } = useCourses();
+  const { loggedIn } = useSession();
+  const { courses, loaded } = useCourses();
   const openNewCourse = useNewCourseDialog();
 
   if (!loaded) return null;
 
   return (
-    <AuthenticatedPage initiallyLoggedIn={loggedIn}>
+    <AuthenticatedPage>
       <main className="pageMain">
         <div className={styles.head}>
           <h1>Your courses</h1>

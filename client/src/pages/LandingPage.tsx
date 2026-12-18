@@ -1,9 +1,9 @@
 import { Link } from "react-router-dom";
-import useCourses from "../hooks/useCourses";
+import useSession from "../hooks/useSession";
 import styles from "./Auth.module.css";
 
 export default function LandingPage() {
-  const { loggedIn } = useCourses();
+  const { loggedIn } = useSession();
 
   return (
     <main className={styles.landing}>
