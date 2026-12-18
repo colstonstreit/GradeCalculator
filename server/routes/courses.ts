@@ -1,11 +1,19 @@
 import express, { type Request, type Response } from "express";
-import dbo from "../db/conn";
+import dbo, { isDuplicateKeyError } from "../db/conn";
 import type { AuthUser } from "../sessions";
 import { templateCourse } from "../../common/course";
 import { courseBodyProblem, titleProblem } from "../../common/validateCourse";
 
 const courseRouter = express.Router();
 const courses = () => dbo.getDb().collection("Courses");
+
+/**
+ * Run once at startup: makes titles unique per user, even when two requests save the same title at once,
+ * and lets a user's courses be found without scanning everyone's.
+ */
+export async function setUpCourses(): Promise<void> {
+  await courses().createIndex({ userID: 1, title: 1 }, { unique: true });
+}
 
 /** The logged-in user, or null after answering 401. */
 function requireUser(req: Request, res: Response): AuthUser | null {
@@ -37,12 +45,13 @@ courseRouter.post("/", async (req, res) => {
     res.status(400).json(problem);
     return;
   }
-  if (await courses().findOne({ title, userID: user.id })) {
+  try {
+    await courses().insertOne({ ...templateCourse(title), userID: user.id });
+  } catch (err) {
+    if (!isDuplicateKeyError(err)) throw err;
     res.status(409).json(TITLE_TAKEN);
     return;
   }
-
-  await courses().insertOne({ ...templateCourse(title), userID: user.id });
   res.status(201).json("Course created.");
 });
 
@@ -71,17 +80,23 @@ courseRouter.put("/:title", async (req, res) => {
   }
 
   const originalTitle = req.params.title;
-  const { version, title, root, target, whatIf } = req.body;
-  if (title !== originalTitle && (await courses().findOne({ title, userID: user.id }))) {
+  const { version, root, target, whatIf } = req.body;
+  // Stored trimmed, as new courses are (validation only checks the trimmed title)
+  const title: string = req.body.title.trim();
+
+  // Saving always writes the version 2 format, so the old field goes
+  let matchedCount: number;
+  try {
+    ({ matchedCount } = await courses().updateOne(
+      { title: originalTitle, userID: user.id },
+      { $set: { version, title, root, target, whatIf }, $unset: { desiredScore: "" } }
+    ));
+  } catch (err) {
+    // A rename to a title the user already has
+    if (!isDuplicateKeyError(err)) throw err;
     res.status(409).json(TITLE_TAKEN);
     return;
   }
-
-  // Saving always writes the version 2 format, so the old field goes
-  const { matchedCount } = await courses().updateOne(
-    { title: originalTitle, userID: user.id },
-    { $set: { version, title, root, target, whatIf }, $unset: { desiredScore: "" } }
-  );
   if (matchedCount === 0) {
     res.status(404).json("That course doesn't exist.");
     return;

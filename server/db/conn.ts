@@ -1,6 +1,11 @@
-import { MongoClient, type Db } from "mongodb";
+import { MongoClient, MongoServerError, type Db } from "mongodb";
 
 let db: Db | null = null;
+
+/** Whether an insert or update broke a unique index (MongoDB error 11000, "duplicate key"). */
+export function isDuplicateKeyError(err: unknown): boolean {
+  return err instanceof MongoServerError && err.code === 11000;
+}
 
 export default {
   /** Connects using MONGO_CONN_STRING. Run once at startup (server.ts), before handling requests. */

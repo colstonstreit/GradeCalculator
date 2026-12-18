@@ -11,6 +11,7 @@ import * as course from "./routes/courses";
 import dbo from "./db/conn";
 import { findSession, setUpSessions } from "./sessions";
 import { clientErrorStatus } from "./errors";
+import { CLIENT_BUILD_DIR } from "./paths";
 
 const app = express();
 
@@ -72,13 +73,13 @@ app.use("/api", (err: unknown, req: Request, res: Response, next: NextFunction) 
 });
 
 // Default to React App for other routing
-app.use(express.static("../client/build"));
-app.get("/{*splat}", (req, res) => res.sendFile(path.resolve("..", "client", "build", "index.html")));
+app.use(express.static(CLIENT_BUILD_DIR));
+app.get("/{*splat}", (req, res) => res.sendFile(path.join(CLIENT_BUILD_DIR, "index.html")));
 
 // Connect to the database before accepting requests, so no request finds it missing
 async function start() {
   await dbo.connectToServer();
-  await Promise.all([setUpSessions(), auth.setUpUsers()]);
+  await Promise.all([setUpSessions(), auth.setUpUsers(), course.setUpCourses()]);
   const port = process.env.PORT || 5000;
   app.listen(port, () => console.log(`Server is running on port: ${port}`));
 }

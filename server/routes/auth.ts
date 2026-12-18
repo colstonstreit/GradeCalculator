@@ -1,6 +1,5 @@
 import express, { type CookieOptions, type Response } from "express";
-import { MongoServerError } from "mongodb";
-import dbo from "../db/conn";
+import dbo, { isDuplicateKeyError } from "../db/conn";
 import { createSession, deleteSession, type AuthUser } from "../sessions";
 import { RateLimiter } from "../rateLimit";
 import { hashPassword, verifyPassword } from "../util";
@@ -84,8 +83,8 @@ authRouter.post("/register", async (req, res) => {
     await logIn(res, { username, id: insertedId.toJSON() });
     res.status(201).json("Registered.");
   } catch (err) {
-    // 11000 is MongoDB's duplicate key error: the unique index on username
-    if (err instanceof MongoServerError && err.code === 11000) {
+    // The unique index on username (see setUpUsers)
+    if (isDuplicateKeyError(err)) {
       res.status(409).json("That username is taken.");
       return;
     }
