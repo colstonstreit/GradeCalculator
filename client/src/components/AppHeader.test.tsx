@@ -1,0 +1,56 @@
+import { screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { templateCourse } from "../../../common/course";
+import { LocalCourseStore } from "../lib/courseStore";
+import { noServer, renderApp } from "../test/renderApp";
+
+const store = new LocalCourseStore();
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubGlobal("fetch", noServer());
+});
+
+/** Opens the course switcher and picks `file` with its "Import file" button. */
+async function importFile(user: Awaited<ReturnType<typeof renderApp>>, file: File) {
+  await user.click(screen.getByRole("button", { name: /courses/i, expanded: false }));
+  const switcher = screen.getByRole("dialog", { name: "All courses" });
+  expect(within(switcher).getByRole("button", { name: "Import file" })).toBeInTheDocument();
+  // The button opens the hidden file input; picking a file is the same as uploading to it
+  await user.upload(switcher.querySelector<HTMLInputElement>("input[type=file]")!, file);
+}
+
+const exportFile = (contents: unknown, name = "CS 101.txt") => new File([JSON.stringify(contents)], name, { type: "text/plain" });
+
+describe("importing a course (offline)", () => {
+  it("adds an exported course and opens it", async () => {
+    const exported = templateCourse("CS 101");
+    exported.root.children[0] = { kind: "item", name: "Homework", weight: 50, isBonus: false, earned: 95, possible: 100 };
+    const user = await renderApp("/courses");
+
+    await importFile(user, exportFile(exported));
+
+    expect(await screen.findByText('Imported "CS 101".')).toBeInTheDocument();
+    expect(await screen.findByLabelText("Points earned on Homework")).toHaveValue("95");
+    expect((await store.get("CS 101")).root.children[0]).toMatchObject({ earned: 95 });
+  });
+
+  it("picks a free name when the title is taken", async () => {
+    await store.create("CS 101");
+    const user = await renderApp("/courses");
+
+    await importFile(user, exportFile(templateCourse("CS 101")));
+
+    expect(await screen.findByText('Imported "CS 101 (2)".')).toBeInTheDocument();
+    expect((await store.list()).map((c) => c.title)).toEqual(["CS 101", "CS 101 (2)"]);
+  });
+
+  it("says so when the file isn't a course", async () => {
+    const user = await renderApp("/courses");
+
+    await importFile(user, new File(["not json at all"], "notes.txt", { type: "text/plain" }));
+
+    expect(await screen.findByText("That file isn't a course export.")).toBeInTheDocument();
+    expect(await store.list()).toEqual([]);
+  });
+});

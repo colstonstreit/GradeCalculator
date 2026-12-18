@@ -31,12 +31,12 @@ Students enter their scores as the semester goes and set a target grade. The app
 
 ## Tech stack
 
-| Area     | Tools                                                                    |
-| -------- | ------------------------------------------------------------------------ |
-| Frontend | React 19, TypeScript, Vite, React Router, CSS Modules                    |
-| Backend  | Node.js, Express 5, TypeScript, MongoDB                                  |
-| Quality  | Vitest (client and server), ESLint, Prettier, strict TypeScript          |
-| CI/CD    | GitHub Actions: checks run on every PR, and the client deploys to GitHub Pages |
+| Area     | Tools                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------------- |
+| Frontend | React 19, TypeScript, Vite, React Router, CSS Modules                                             |
+| Backend  | Node.js, Express 5, TypeScript, MongoDB                                                           |
+| Quality  | Vitest, React Testing Library, Supertest + in-memory MongoDB, ESLint, Prettier, strict TypeScript |
+| CI/CD    | GitHub Actions: checks run on every PR, and the client deploys to GitHub Pages                    |
 
 ## Project structure
 
@@ -69,7 +69,7 @@ For hot reloading, also run `npm run dev` in `client/` and use http://localhost:
 
 To run the compiled server, run `npm run build && npm start` from `server/`.
 
-**Tests:** run `npm test` in `client/` or `server/`. **Formatting:** `npm run format` in either one applies [Prettier](https://prettier.io/) (the server's also covers `common/`).
+**Tests:** run `npm test` in `client/` or `server/`. The client's tests cover the grading logic and, in a simulated browser, flows like entering scores, autosave, import and delete. The server's tests send real requests to the API, backed by a throwaway in-memory MongoDB (version pinned in `server/package.json`; the first run downloads it). **Formatting:** `npm run format` in either one applies [Prettier](https://prettier.io/) (the server's also covers `common/`).
 
 When hosting the server, also set:
 - `NODE_ENV=production`, so the login cookie is only sent over HTTPS.

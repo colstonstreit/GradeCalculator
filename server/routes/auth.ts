@@ -5,8 +5,6 @@ import { RateLimiter } from "../rateLimit";
 import { hashPassword, verifyPassword } from "../util";
 import { passwordProblem, readCredentials, usernameProblem } from "../validation";
 
-const authRouter = express.Router();
-
 interface UserDoc {
   username: string;
   /** From hashPassword in util.ts. Missing on accounts made before passwords were hashed with scrypt; those can't log in. */
@@ -43,14 +41,6 @@ async function logIn(res: Response, user: AuthUser) {
 }
 
 const MINUTE = 60 * 1000;
-/**
- * Wrong passwords: 10 per 15 minutes from one IP address, and 10 per 15 minutes for one username from
- * anywhere (so guessing from many addresses doesn't help). The username limit also means someone could
- * keep a user locked out by failing on purpose; a short window keeps that from lasting.
- */
-const failedLogins = new RateLimiter(10, 15 * MINUTE);
-/** Accounts made from one IP address: 10 an hour. Each attempt costs a deliberately slow password hash. */
-const registrations = new RateLimiter(10, 60 * MINUTE);
 
 /** Answers 429 if any of `keys` is blocked, and says whether it did. */
 function refuseIfLimited(res: Response, limiter: RateLimiter, keys: string[]): boolean {
@@ -61,65 +51,82 @@ function refuseIfLimited(res: Response, limiter: RateLimiter, keys: string[]): b
   return true;
 }
 
-// Create new Account
-authRouter.post("/register", async (req, res) => {
-  const credentials = readCredentials(req.body);
-  if (!credentials) {
-    res.status(400).json("Enter a username and password.");
-    return;
-  }
-  const { username, password } = credentials;
-  const problem = usernameProblem(username) ?? passwordProblem(password);
-  if (problem) {
-    res.status(400).json(problem);
-    return;
-  }
-  const ipKey = `ip:${req.ip}`;
-  if (refuseIfLimited(res, registrations, [ipKey])) return;
-  registrations.record(ipKey);
+/**
+ * The /api/auth routes. A factory rather than a single router so each app gets its own login limits:
+ * the server makes one, and each test makes a fresh one.
+ */
+export function createAuthRouter() {
+  const authRouter = express.Router();
 
-  try {
-    const { insertedId } = await users().insertOne({ username, passwordHash: await hashPassword(password) });
-    await logIn(res, { username, id: insertedId.toJSON() });
-    res.status(201).json("Registered.");
-  } catch (err) {
-    // The unique index on username (see setUpUsers)
-    if (isDuplicateKeyError(err)) {
-      res.status(409).json("That username is taken.");
+  /**
+   * Wrong passwords: 10 per 15 minutes from one IP address, and 10 per 15 minutes for one username from
+   * anywhere (so guessing from many addresses doesn't help). The username limit also means someone could
+   * keep a user locked out by failing on purpose; a short window keeps that from lasting.
+   */
+  const failedLogins = new RateLimiter(10, 15 * MINUTE);
+  /** Accounts made from one IP address: 10 an hour. Each attempt costs a deliberately slow password hash. */
+  const registrations = new RateLimiter(10, 60 * MINUTE);
+
+  // Create new Account
+  authRouter.post("/register", async (req, res) => {
+    const credentials = readCredentials(req.body);
+    if (!credentials) {
+      res.status(400).json("Enter a username and password.");
       return;
     }
-    throw err;
-  }
-});
+    const { username, password } = credentials;
+    const problem = usernameProblem(username) ?? passwordProblem(password);
+    if (problem) {
+      res.status(400).json(problem);
+      return;
+    }
+    const ipKey = `ip:${req.ip}`;
+    if (refuseIfLimited(res, registrations, [ipKey])) return;
+    registrations.record(ipKey);
 
-// Log into Account
-authRouter.post("/login", async (req, res) => {
-  const credentials = readCredentials(req.body);
-  if (!credentials) {
-    res.status(400).json("Enter a username and password.");
-    return;
-  }
-  const keys = [`ip:${req.ip}`, `user:${credentials.username}`];
-  if (refuseIfLimited(res, failedLogins, keys)) return;
+    try {
+      const { insertedId } = await users().insertOne({ username, passwordHash: await hashPassword(password) });
+      await logIn(res, { username, id: insertedId.toJSON() });
+      res.status(201).json("Registered.");
+    } catch (err) {
+      // The unique index on username (see setUpUsers)
+      if (isDuplicateKeyError(err)) {
+        res.status(409).json("That username is taken.");
+        return;
+      }
+      throw err;
+    }
+  });
 
-  const user = await users().findOne({ username: credentials.username });
-  // The same answer whether the username or the password is wrong, so it doesn't reveal which usernames exist
-  if (!user?.passwordHash || !(await verifyPassword(credentials.password, user.passwordHash))) {
-    for (const key of keys) failedLogins.record(key);
-    res.status(400).json("Invalid username or password.");
-    return;
-  }
-  // The right password ends that username's lockout; the address's count stays
-  failedLogins.clear(`user:${credentials.username}`);
-  await logIn(res, { username: user.username, id: user._id.toJSON() });
-  res.json("Logged in.");
-});
+  // Log into Account
+  authRouter.post("/login", async (req, res) => {
+    const credentials = readCredentials(req.body);
+    if (!credentials) {
+      res.status(400).json("Enter a username and password.");
+      return;
+    }
+    const keys = [`ip:${req.ip}`, `user:${credentials.username}`];
+    if (refuseIfLimited(res, failedLogins, keys)) return;
 
-// Log out
-authRouter.post("/logout", async (req, res) => {
-  if (req.authToken) await deleteSession(req.authToken);
-  res.clearCookie(AUTH_COOKIE, cookieOptions);
-  res.json("Logged out.");
-});
+    const user = await users().findOne({ username: credentials.username });
+    // The same answer whether the username or the password is wrong, so it doesn't reveal which usernames exist
+    if (!user?.passwordHash || !(await verifyPassword(credentials.password, user.passwordHash))) {
+      for (const key of keys) failedLogins.record(key);
+      res.status(400).json("Invalid username or password.");
+      return;
+    }
+    // The right password ends that username's lockout; the address's count stays
+    failedLogins.clear(`user:${credentials.username}`);
+    await logIn(res, { username: user.username, id: user._id.toJSON() });
+    res.json("Logged in.");
+  });
 
-export const router = authRouter;
+  // Log out
+  authRouter.post("/logout", async (req, res) => {
+    if (req.authToken) await deleteSession(req.authToken);
+    res.clearCookie(AUTH_COOKIE, cookieOptions);
+    res.json("Logged out.");
+  });
+
+  return authRouter;
+}

@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -57,5 +58,16 @@ export default defineConfig({
         changeOrigin: true,
       },
     },
+  },
+  test: {
+    projects: [
+      // Plain logic (*.test.ts) runs in Node
+      { extends: true, test: { name: "logic", include: ["src/**/*.test.ts"], environment: "node" } },
+      // Components (*.test.tsx) run in a simulated browser
+      {
+        extends: true,
+        test: { name: "components", include: ["src/**/*.test.tsx"], environment: "jsdom", setupFiles: ["src/test/setup.ts"] },
+      },
+    ],
   },
 });

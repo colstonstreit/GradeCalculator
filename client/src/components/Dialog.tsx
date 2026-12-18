@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { CloseIcon } from "./Icons";
 import styles from "./Dialog.module.css";
 
@@ -17,6 +17,7 @@ interface DialogProps {
 /** A small accessible modal built on the native <dialog> element. */
 export default function Dialog({ open, title, onClose, children, actions, onSubmit, dismissable = true }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -28,7 +29,7 @@ export default function Dialog({ open, title, onClose, children, actions, onSubm
   const body = (
     <>
       <div className={styles.head}>
-        <h2>{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         {dismissable && (
           <button type="button" className="iconBtn" aria-label="Close" onClick={onClose}>
             <CloseIcon />
@@ -43,6 +44,8 @@ export default function Dialog({ open, title, onClose, children, actions, onSubm
   return (
     <dialog
       ref={ref}
+      // Screen readers announce the dialog by its title
+      aria-labelledby={titleId}
       className={styles.dialog}
       onCancel={(e) => {
         e.preventDefault();

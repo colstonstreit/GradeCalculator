@@ -17,6 +17,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # The server's route tests run against a throwaway MongoDB (version pinned in server/package.json).
+      # Keep its download outside node_modules, which npm ci empties, so the cache below can reuse it.
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.cache/mongodb-binaries
     steps:
       - uses: actions/checkout@v7
 
@@ -27,6 +31,11 @@ jobs:
           cache-dependency-path: |
             client/package-lock.json
             server/package-lock.json
+
+      - uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('server/package.json') }}
 
       - name: Check formatting, type-check, test and build server
         working-directory: server
