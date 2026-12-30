@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { TitleTakenError } from "../lib/courseStore";
 import { serializeCourse } from "../lib/courseFormat";
 import type { Course } from "../types";
@@ -18,16 +17,14 @@ function saveKey(course: Course): string {
 }
 
 /**
- * Saves `course` shortly after it stops changing. Renames move the URL along with the course.
- * The caller must remount per course (key it by title) so a pending save never crosses courses.
+ * Saves `course` shortly after it stops changing.
+ * The caller must remount per course (key it by id) so a pending save never crosses courses.
  * Returns an error message for problems the user must fix (e.g. a bad course name).
  */
-export function useAutosave(originalTitle: string, course: Course): { titleError: string; flush: () => void; stop: () => void } {
+export function useAutosave(course: Course): { titleError: string; flush: () => void; stop: () => void } {
   const { store, replaceCourse, setSaveStatus, whenSaved, addSaver } = useCourses();
-  const navigate = useNavigate();
   const [titleError, setTitleError] = useState("");
 
-  const savedTitle = useRef(originalTitle);
   /** What's stored now, to compare edits against. The course starts out exactly as loaded. */
   const savedKey = useRef(saveKey(snapshot(course)));
   const latest = useRef(course);
@@ -56,16 +53,11 @@ export function useAutosave(originalTitle: string, course: Course): { titleError
     inFlight.current = true;
     setSaveStatus("saving");
     try {
-      await store.update(savedTitle.current, data);
-      const oldTitle = savedTitle.current;
+      await store.update(data.id, data);
       savedKey.current = key;
       setTitleError("");
       setSaveStatus("saved");
-      replaceCourse(oldTitle, data);
-      if (data.title !== oldTitle) {
-        savedTitle.current = data.title;
-        navigate(`/courses/${encodeURIComponent(data.title)}`, { replace: true });
-      }
+      replaceCourse(data.id, data);
     } catch (error) {
       setSaveStatus("error");
       // A taken title is the user's to fix; anything else (e.g. offline) is retried on the next change
@@ -78,7 +70,7 @@ export function useAutosave(originalTitle: string, course: Course): { titleError
     if (saveKey(snapshot(latest.current)) !== savedKey.current) {
       timer.current = setTimeout(save, DEBOUNCE_MS);
     }
-  }, [store, navigate, replaceCourse, setSaveStatus]);
+  }, [store, replaceCourse, setSaveStatus]);
 
   // Debounce changes
   useEffect(() => {

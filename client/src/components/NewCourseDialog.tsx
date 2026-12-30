@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Dialog } from "./Dialog";
 import { useCourses } from "../context/CoursesContext";
 import { errorMessage } from "../lib/api";
+import { coursePagePath } from "../lib/routes";
 import { MAX_TITLE_LENGTH } from "../../../common/course";
 
 /**
@@ -46,9 +47,9 @@ function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () => void
   async function submit() {
     setBusy(true);
     try {
-      const created = await createCourse(title);
+      const id = await createCourse(title);
       close();
-      navigate(`/courses/${encodeURIComponent(created)}`);
+      navigate(coursePagePath(id));
     } catch (error) {
       setError(errorMessage(error));
     } finally {

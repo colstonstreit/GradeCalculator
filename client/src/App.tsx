@@ -15,8 +15,8 @@ import { Course } from "./pages/Course";
 
 /** Remounts the course page per course, so no state (or pending save) leaks between courses. */
 function CourseRoute() {
-  const { title } = useParams() as { title: string };
-  return <Course key={title} title={title} />;
+  const { id } = useParams() as { id: string };
+  return <Course key={id} id={id} />;
 }
 
 export function App() {
@@ -31,7 +31,7 @@ export function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/courses" element={<CourseList />} />
-              <Route path="/courses/:title" element={<CourseRoute />} />
+              <Route path="/courses/:id" element={<CourseRoute />} />
               <Route path="*" element={<Navigate to="/" />} />
             </Routes>
           </NewCourseDialogProvider>

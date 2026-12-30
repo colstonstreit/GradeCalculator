@@ -7,5 +7,10 @@ export type Item = StoredItem;
 export type Group = StoredGroup;
 export type GradeNode = StoredNode;
 
-/** A saved course after loading, when the fields that some files leave out have been filled in. */
-export type Course = Required<Omit<StoredCourse, "version">>;
+/** What a saved course or export file holds, once the fields that some files leave out have been filled in. */
+export type CourseContent = Required<Omit<StoredCourse, "version">>;
+
+export interface Course extends CourseContent {
+  /** Given by the store when the course is created, and never changed. Not in export files. */
+  id: string;
+}

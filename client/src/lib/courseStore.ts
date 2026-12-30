@@ -6,17 +6,17 @@
  */
 import { api, ApiError } from "./api";
 import { newCourse, normalizeCourse, serializeCourse } from "./courseFormat";
-import type { Course } from "../types";
+import type { Course, CourseContent } from "../types";
 
 export interface CourseStore {
   list(): Promise<Course[]>;
-  /** Throws CourseNotFoundError (or an ApiError) if there's no course with this title. */
-  get(title: string): Promise<Course>;
-  /** Adds a new course from the template. Throws TitleTakenError if the title is in use. */
-  create(title: string): Promise<void>;
-  /** Replaces the course saved as `originalTitle`, which may also rename it. Throws TitleTakenError if the new title is in use. */
-  update(originalTitle: string, course: Course): Promise<void>;
-  remove(title: string): Promise<void>;
+  /** Throws CourseNotFoundError (or an ApiError) if there's no course with this id. */
+  get(id: string): Promise<Course>;
+  /** Adds a new course from the template and resolves with its id. Throws TitleTakenError if the title is in use. */
+  create(title: string): Promise<string>;
+  /** Replaces everything in a course but its id. Throws TitleTakenError if another course has the title. */
+  update(id: string, course: CourseContent): Promise<void>;
+  remove(id: string): Promise<void>;
 }
 
 export class TitleTakenError extends Error {
@@ -37,6 +37,11 @@ export class CourseNotFoundError extends Error {
 
 const STORAGE_KEY = "courses";
 
+/** A random id. (crypto.randomUUID would do, but browsers only offer it on HTTPS pages and localhost.) */
+function newCourseId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export class LocalCourseStore implements CourseStore {
   /** `storage` is only swapped out in tests. */
   constructor(private readonly storage: Pick<Storage, "getItem" | "setItem"> = localStorage) {}
@@ -45,41 +50,57 @@ export class LocalCourseStore implements CourseStore {
     return this.read();
   }
 
-  async get(title: string): Promise<Course> {
+  async get(id: string): Promise<Course> {
     const courses = this.read();
-    return courses[this.indexOf(courses, title)];
+    return courses[this.indexOf(courses, id)];
   }
 
-  async create(title: string): Promise<void> {
+  async create(title: string): Promise<string> {
     const courses = this.read();
     if (courses.some((course) => course.title === title)) throw new TitleTakenError();
-    this.write([...courses, newCourse(title)]);
+    const id = newCourseId();
+    this.write([...courses, { ...newCourse(title), id }]);
+    return id;
   }
 
-  async update(originalTitle: string, course: Course): Promise<void> {
+  async update(id: string, course: CourseContent): Promise<void> {
     const courses = this.read();
-    const index = this.indexOf(courses, originalTitle);
-    if (course.title !== originalTitle && courses.some((c) => c.title === course.title)) throw new TitleTakenError();
-    this.write(courses.with(index, course));
+    const index = this.indexOf(courses, id);
+    if (courses.some((c) => c.id !== id && c.title === course.title)) throw new TitleTakenError();
+    this.write(courses.with(index, { ...course, id }));
   }
 
-  async remove(title: string): Promise<void> {
+  async remove(id: string): Promise<void> {
     const courses = this.read();
-    const index = this.indexOf(courses, title);
+    const index = this.indexOf(courses, id);
     this.write(courses.toSpliced(index, 1));
   }
 
   private read(): Course[] {
     const saved: unknown = JSON.parse(this.storage.getItem(STORAGE_KEY) ?? "[]");
-    return Array.isArray(saved) ? saved.map(normalizeCourse) : [];
+    if (!Array.isArray(saved)) return [];
+
+    // Courses saved before they had ids get one now. It's stored right away, so the next read finds the same one.
+    const ids = new Set<string>();
+    let changed = false;
+    const withIds = saved.map((raw: unknown) => {
+      const course = normalizeCourse(raw);
+      const savedId = (raw as { id?: unknown }).id;
+      const id = typeof savedId === "string" && savedId && !ids.has(savedId) ? savedId : newCourseId();
+      ids.add(id);
+      if (id !== savedId) changed = true;
+      return { raw: { ...(raw as object), id }, course: { ...course, id } };
+    });
+    if (changed) this.storage.setItem(STORAGE_KEY, JSON.stringify(withIds.map(({ raw }) => raw)));
+    return withIds.map(({ course }) => course);
   }
 
   private write(courses: Course[]) {
-    this.storage.setItem(STORAGE_KEY, JSON.stringify(courses.map(serializeCourse)));
+    this.storage.setItem(STORAGE_KEY, JSON.stringify(courses.map((course) => ({ id: course.id, ...serializeCourse(course) }))));
   }
 
-  private indexOf(courses: Course[], title: string): number {
-    const index = courses.findIndex((course) => course.title === title);
+  private indexOf(courses: Course[], id: string): number {
+    const index = courses.findIndex((course) => course.id === id);
     if (index < 0) throw new CourseNotFoundError();
     return index;
   }
@@ -87,37 +108,45 @@ export class LocalCourseStore implements CourseStore {
 
 // ---- Logged in: the server ----
 
-/** Titles can hold characters that mean something in a URL, like "#", "?" or "/". */
-const coursePath = (title: string) => `/api/courses/${encodeURIComponent(title)}`;
+const coursePath = (id: string) => `/api/courses/${encodeURIComponent(id)}`;
+
+/** The id in one of the server's answers. */
+function idFrom(data: unknown): string {
+  const id = typeof data === "object" && data !== null && "id" in data ? data.id : undefined;
+  if (typeof id !== "string") throw new Error("The server sent a course without an id.");
+  return id;
+}
+
+const fromServer = (data: unknown): Course => ({ ...normalizeCourse(data), id: idFrom(data) });
 
 export class RemoteCourseStore implements CourseStore {
   async list(): Promise<Course[]> {
     const data = await api("GET", "/api/courses");
     if (!Array.isArray(data)) throw new Error("The server sent something that isn't a list of courses.");
-    return data.map(normalizeCourse);
+    return data.map(fromServer);
   }
 
-  async get(title: string): Promise<Course> {
-    return normalizeCourse(await api("GET", coursePath(title)));
+  async get(id: string): Promise<Course> {
+    return fromServer(await api("GET", coursePath(id)));
   }
 
-  async create(title: string): Promise<void> {
-    await titleChecked(api("POST", "/api/courses", { title }));
+  async create(title: string): Promise<string> {
+    return idFrom(await titleChecked(api("POST", "/api/courses", { title })));
   }
 
-  async update(originalTitle: string, course: Course): Promise<void> {
-    await titleChecked(api("PUT", coursePath(originalTitle), serializeCourse(course)));
+  async update(id: string, course: CourseContent): Promise<void> {
+    await titleChecked(api("PUT", coursePath(id), serializeCourse(course)));
   }
 
-  async remove(title: string): Promise<void> {
-    await api("DELETE", coursePath(title));
+  async remove(id: string): Promise<void> {
+    await api("DELETE", coursePath(id));
   }
 }
 
 /** The server answers 409 Conflict when a title is already in use. */
-async function titleChecked(request: Promise<unknown>): Promise<void> {
+async function titleChecked<T>(request: Promise<T>): Promise<T> {
   try {
-    await request;
+    return await request;
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) throw new TitleTakenError();
     throw error;
@@ -131,7 +160,7 @@ async function titleChecked(request: Promise<unknown>): Promise<void> {
  * (logging out) can wait for the last save to reach the server first.
  */
 export class TrackedCourseStore implements CourseStore {
-  private readonly pending = new Set<Promise<void>>();
+  private readonly pending = new Set<Promise<unknown>>();
 
   constructor(private readonly inner: CourseStore) {}
 
@@ -139,20 +168,20 @@ export class TrackedCourseStore implements CourseStore {
     return this.inner.list();
   }
 
-  get(title: string): Promise<Course> {
-    return this.inner.get(title);
+  get(id: string): Promise<Course> {
+    return this.inner.get(id);
   }
 
-  create(title: string): Promise<void> {
+  create(title: string): Promise<string> {
     return this.track(this.inner.create(title));
   }
 
-  update(originalTitle: string, course: Course): Promise<void> {
-    return this.track(this.inner.update(originalTitle, course));
+  update(id: string, course: CourseContent): Promise<void> {
+    return this.track(this.inner.update(id, course));
   }
 
-  remove(title: string): Promise<void> {
-    return this.track(this.inner.remove(title));
+  remove(id: string): Promise<void> {
+    return this.track(this.inner.remove(id));
   }
 
   /** Resolves once every write started so far has finished, whether or not it succeeded. */
@@ -160,7 +189,7 @@ export class TrackedCourseStore implements CourseStore {
     await Promise.allSettled([...this.pending]);
   }
 
-  private track(write: Promise<void>): Promise<void> {
+  private track<T>(write: Promise<T>): Promise<T> {
     this.pending.add(write);
     // The caller handles failures; this only notes when the write is over
     write.then(

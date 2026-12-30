@@ -6,19 +6,20 @@
  * accepts the formats before version 3, and written through `serializeCourse`.
  */
 import { DEFAULT_TARGET, FORMAT_VERSION, emptyWhatIf, templateCourse, type StoredCourse } from "../../../common/course";
-import type { Course, GradeNode, Item, WeightMode, WhatIfSettings } from "../types";
+import type { CourseContent, GradeNode, Item, WeightMode, WhatIfSettings } from "../types";
 import { withUniqueNames } from "./gradeTree";
 import { ungradedItems } from "./grading";
 import { newGroup, newItem, reserveId } from "./nodes";
 
 /** A new course from the template in common/course.ts, the same one the server uses. */
-export function newCourse(title: string): Course {
+export function newCourse(title: string): CourseContent {
   return normalizeCourse(templateCourse(title));
 }
 
 // ---- Writing ----
 
-export function serializeCourse(course: Course): StoredCourse {
+/** The course as it's saved. Its id isn't included: that belongs to the place it's saved in (see courseStore.ts). */
+export function serializeCourse(course: CourseContent): StoredCourse {
   return {
     version: FORMAT_VERSION,
     title: course.title,
@@ -37,7 +38,7 @@ export class InvalidCourseError extends Error {
 }
 
 /** Reads a saved course in any format, filling in defaults, missing ids, and numbers for repeated names. */
-export function normalizeCourse(raw: unknown): Course {
+export function normalizeCourse(raw: unknown): CourseContent {
   if (!isRecord(raw) || typeof raw.title !== "string") throw new InvalidCourseError();
   // Before any new ids are given out, so none of them matches one that's saved further on
   reserveSavedIds(raw.root);

@@ -8,12 +8,14 @@ interface Call {
 
 /**
  * A stand-in for the server's /api routes, for tests of the logged-in app. It keeps one user's courses in
- * memory and answers like the real routes do (JSON bodies, 409 for a taken title, 404 for a missing course).
+ * memory and answers like the real routes do (JSON bodies, ids, 409 for a taken title, 404 for a missing course).
  * Install it with `vi.stubGlobal("fetch", server.fetch)`.
  */
 export class FakeServer {
+  /** The saved courses by id. */
   readonly courses = new Map<string, StoredCourse>();
   readonly calls: Call[] = [];
+  private lastId = 0;
   loggedIn = true;
   /** When set, PUT requests wait for it before answering, to test what happens during a slow save. */
   holdSaves: Promise<void> | null = null;
@@ -21,10 +23,26 @@ export class FakeServer {
   failSavesWith: number | null = null;
 
   constructor(...titles: string[]) {
-    for (const title of titles) this.courses.set(title, templateCourse(title));
+    for (const title of titles) this.add(title);
   }
 
-  /** The PUT requests so far: which title each saved to, and what it sent. */
+  /** The id of the course with this title. */
+  idOf(title: string): string {
+    for (const [id, course] of this.courses) if (course.title === title) return id;
+    throw new Error(`The fake server has no course called "${title}".`);
+  }
+
+  private add(title: string): string {
+    const id = `id-${++this.lastId}`;
+    this.courses.set(id, templateCourse(title));
+    return id;
+  }
+
+  private isTaken(title: string, exceptId?: string): boolean {
+    return [...this.courses].some(([id, course]) => id !== exceptId && course.title === title);
+  }
+
+  /** The PUT requests so far: which path each went to, and what it sent. */
   saves(): { path: string; course: StoredCourse }[] {
     return this.calls.filter((c) => c.method === "PUT").map((c) => ({ path: c.path, course: c.body as StoredCourse }));
   }
@@ -42,30 +60,32 @@ export class FakeServer {
     if (!this.loggedIn) return json(401, "You are not logged in.");
 
     if (path === "/api/courses") {
-      if (method === "GET") return json(200, [...this.courses.values()]);
+      if (method === "GET")
+        return json(
+          200,
+          [...this.courses].map(([id, course]) => ({ id, ...course }))
+        );
       const { title } = body as { title: string };
-      if (this.courses.has(title)) return json(409, "You already have a course with this name.");
-      this.courses.set(title, templateCourse(title));
-      return json(201, "Course created.");
+      if (this.isTaken(title)) return json(409, "You already have a course with this name.");
+      return json(201, { id: this.add(title) });
     }
 
-    const title = path.replace(/^\/api\/courses\//, "");
-    const course = this.courses.get(title);
+    const id = path.replace(/^\/api\/courses\//, "");
+    const course = this.courses.get(id);
     if (!course) return json(404, "That course doesn't exist.");
     switch (method) {
       case "GET":
-        return json(200, course);
+        return json(200, { id, ...course });
       case "PUT": {
         await this.holdSaves;
         if (this.failSavesWith !== null) return json(this.failSavesWith, "Something went wrong on the server.");
         const saved = body as StoredCourse;
-        if (saved.title !== title && this.courses.has(saved.title)) return json(409, "You already have a course with this name.");
-        this.courses.delete(title);
-        this.courses.set(saved.title, saved);
+        if (this.isTaken(saved.title, id)) return json(409, "You already have a course with this name.");
+        this.courses.set(id, saved);
         return json(200, "Course saved.");
       }
       case "DELETE":
-        this.courses.delete(title);
+        this.courses.delete(id);
         return json(200, "Course deleted.");
     }
     return json(404, "No such API route.");

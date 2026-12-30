@@ -4,6 +4,7 @@ import { useCourses } from "../context/CoursesContext";
 import { useDismiss } from "../hooks/useDismiss";
 import { useSession } from "../context/SessionContext";
 import { courseStats, toneChipClass } from "../lib/courseStats";
+import { coursePagePath } from "../lib/routes";
 import { AccountIcon, ChevronDownIcon, LogoIcon, SearchIcon } from "./Icons";
 import { useNewCourseDialog } from "./NewCourseDialog";
 import { useToast } from "./Toast";
@@ -16,8 +17,8 @@ export function AppHeader() {
   const { courses, saveStatus, importCourse, saveAll } = useCourses();
   const toast = useToast();
   const navigate = useNavigate();
-  const match = useMatch("/courses/:title");
-  const activeTitle = match?.params.title;
+  const match = useMatch("/courses/:id");
+  const activeId = match?.params.id;
 
   const openNewCourse = useNewCourseDialog();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -32,7 +33,7 @@ export function AppHeader() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const stats = useMemo(() => courses.map((c) => courseStats(c)), [courses]);
-  const activeIdx = courses.findIndex((c) => c.title === activeTitle);
+  const activeIdx = courses.findIndex((c) => c.id === activeId);
   const activeCourse = activeIdx >= 0 ? courses[activeIdx] : undefined;
 
   // Show as many tabs as fit (always including the open course); the rest go in "+N more"
@@ -76,10 +77,10 @@ export function AppHeader() {
     file
       .text()
       .then(importCourse)
-      .then((title) => {
+      .then(({ id, title }) => {
         setMenuOpen(false);
         toast(`Imported "${title}".`, "success");
-        navigate(`/courses/${encodeURIComponent(title)}`);
+        navigate(coursePagePath(id));
       })
       .catch((err: Error) => toast(err.message, "error"));
   }
@@ -104,11 +105,11 @@ export function AppHeader() {
         <nav aria-label="Courses" className={styles.tabs} ref={navRef}>
           {courses.map((course, idx) => (
             <NavLink
-              key={course.title}
+              key={course.id}
               ref={(el) => {
                 tabRefs.current[idx] = el;
               }}
-              to={`/courses/${encodeURIComponent(course.title)}`}
+              to={coursePagePath(course.id)}
               className={({ isActive }) => `${styles.tab} ${isActive ? styles.tabActive : ""} ${visible.has(idx) ? "" : styles.tabHidden}`}
               aria-hidden={!visible.has(idx)}
               tabIndex={visible.has(idx) ? undefined : -1}
@@ -149,10 +150,10 @@ export function AppHeader() {
               </label>
               <ul className={styles.list}>
                 {filtered.map(({ course, s }) => (
-                  <li key={course.title}>
+                  <li key={course.id}>
                     <Link
-                      to={`/courses/${encodeURIComponent(course.title)}`}
-                      className={`${styles.item} ${course.title === activeTitle ? styles.itemActive : ""}`}
+                      to={coursePagePath(course.id)}
+                      className={`${styles.item} ${course.id === activeId ? styles.itemActive : ""}`}
                       onClick={() => setMenuOpen(false)}
                     >
                       <span className={styles.itemName}>{course.title}</span>

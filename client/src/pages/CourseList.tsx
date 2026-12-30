@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useCourses } from "../context/CoursesContext";
 import { useSession } from "../context/SessionContext";
 import { courseStats, toneChipClass } from "../lib/courseStats";
+import { coursePagePath } from "../lib/routes";
 import { BreakdownBar } from "../components/course/GoalPanel";
 import { useNewCourseDialog } from "../components/NewCourseDialog";
 import { SessionGuard } from "../components/SessionGuard";
@@ -26,7 +27,7 @@ export function CourseList() {
           {courses.map((course) => {
             const s = courseStats(course);
             return (
-              <Link key={course.title} to={`/courses/${encodeURIComponent(course.title)}`} className={`card ${styles.card}`}>
+              <Link key={course.id} to={coursePagePath(course.id)} className={`card ${styles.card}`}>
                 <div className={styles.cardTop}>
                   <h2>{course.title}</h2>
                   <span className={toneChipClass[s.tone]}>{s.label}</span>

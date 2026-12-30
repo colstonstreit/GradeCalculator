@@ -32,17 +32,20 @@ describe("importing a course (offline)", () => {
 
     expect(await screen.findByText('Imported "CS 101".')).toBeInTheDocument();
     expect(await screen.findByLabelText("Points earned on Homework")).toHaveValue("95");
-    expect((await store.get("CS 101")).root.children[0]).toMatchObject({ earned: 95 });
+    expect((await store.list())[0].root.children[0]).toMatchObject({ earned: 95 });
   });
 
-  it("picks a free name when the title is taken", async () => {
-    await store.create("CS 101");
+  it("makes a separate course when the title is taken", async () => {
+    const id = await store.create("CS 101");
     const user = await renderApp("/courses");
 
     await importFile(user, exportFile(templateCourse("CS 101")));
 
     expect(await screen.findByText('Imported "CS 101 (2)".')).toBeInTheDocument();
-    expect((await store.list()).map((c) => c.title)).toEqual(["CS 101", "CS 101 (2)"]);
+    const courses = await store.list();
+    expect(courses.map((c) => c.title)).toEqual(["CS 101", "CS 101 (2)"]);
+    expect(courses[0].id).toBe(id);
+    expect(courses[1].id).not.toBe(id);
   });
 
   it("numbers repeated names from an older export", async () => {

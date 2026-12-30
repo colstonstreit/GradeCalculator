@@ -32,9 +32,7 @@ export function CourseEditor({ initialCourse }: { initialCourse: Course }) {
   const [state, dispatch] = useReducer(editorReducer, initialCourse, initEditor);
   const { course, selectedPath, collapsed, focusId } = state;
   const { root, target } = course;
-  /** The title the course is saved under, which identifies it until a rename has saved. */
-  const savedTitle = initialCourse.title;
-  const { titleError, stop } = useAutosave(savedTitle, course);
+  const { titleError, stop } = useAutosave(course);
 
   const [titleDraft, setTitleDraft] = useState(course.title);
   const [titleDraftError, setTitleDraftError] = useState("");
@@ -68,7 +66,7 @@ export function CourseEditor({ initialCourse }: { initialCourse: Course }) {
       setTitleDraftError("");
       return;
     }
-    if (next !== savedTitle && courses.some((c) => c.title === next)) {
+    if (courses.some((c) => c.id !== course.id && c.title === next)) {
       setTitleDraftError("You already have a course with this name.");
       return;
     }
@@ -98,11 +96,11 @@ export function CourseEditor({ initialCourse }: { initialCourse: Course }) {
 
   function deleteCourse() {
     store
-      .remove(savedTitle)
+      .remove(course.id)
       .then(() => {
         // Only now: if the delete fails, the course is still there and edits must keep saving
         stop();
-        replaceCourse(savedTitle, null);
+        replaceCourse(course.id, null);
         toast(`Deleted "${course.title}".`);
         navigate("/courses", { replace: true });
       })

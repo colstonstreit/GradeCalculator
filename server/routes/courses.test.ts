@@ -11,37 +11,68 @@ function course(title: string, earned: number | null = 90): StoredCourse {
   return c;
 }
 
-const path = (title: string) => `/api/courses/${encodeURIComponent(title)}`;
+type Agent = Awaited<ReturnType<typeof registered>>;
+
+const path = (id: string) => `/api/courses/${id}`;
+
+/** Creates a course and returns its id. */
+async function create(agent: Agent, title: string): Promise<string> {
+  const { body } = await agent.post("/api/courses").send({ title }).expect(201);
+  expect(body).toEqual({ id: expect.stringMatching(/^[0-9a-f]{24}$/) });
+  return body.id;
+}
+
+/** Well formed, but no course has it. */
+const UNKNOWN_ID = "0123456789abcdef01234567";
 
 describe("course routes", () => {
   it("need a login", async () => {
     const { agent } = newClient();
     await agent.get("/api/courses").expect(401);
     await agent.post("/api/courses").send({ title: "CS 101" }).expect(401);
-    await agent.put(path("CS 101")).send(course("CS 101")).expect(401);
-    await agent.delete(path("CS 101")).expect(401);
+    await agent.get(path(UNKNOWN_ID)).expect(401);
+    await agent.put(path(UNKNOWN_ID)).send(course("CS 101")).expect(401);
+    await agent.delete(path(UNKNOWN_ID)).expect(401);
   });
 
   it("create, list, get, save and delete a course", async () => {
     const agent = await registered(newClient().agent);
-    await agent.post("/api/courses").send({ title: "  CS 101  " }).expect(201);
+    const id = await create(agent, "  CS 101  ");
 
     const list = await agent.get("/api/courses").expect(200);
-    expect(list.body).toEqual([templateCourse("CS 101")]); // trimmed, and no _id or userID
+    expect(list.body).toEqual([{ id, ...templateCourse("CS 101") }]); // trimmed, and no _id or userID
 
-    await agent.put(path("CS 101")).send(course("CS 101", 75)).expect(200);
-    const saved = await agent.get(path("CS 101")).expect(200);
-    expect(saved.body.root.children[0].earned).toBe(75);
+    await agent.put(path(id)).send(course("CS 101", 75)).expect(200);
+    const saved = await agent.get(path(id)).expect(200);
+    expect(saved.body).toEqual({ id, ...course("CS 101", 75) });
 
-    await agent.delete(path("CS 101")).expect(200);
-    await agent.get(path("CS 101")).expect(404);
-    await agent.delete(path("CS 101")).expect(404);
+    await agent.delete(path(id)).expect(200);
+    await agent.get(path(id)).expect(404);
+    await agent.delete(path(id)).expect(404);
   });
 
-  it("handle titles with URL characters", async () => {
+  it("keep a course's id when it's renamed, whatever id the body has", async () => {
     const agent = await registered(newClient().agent);
-    await agent.post("/api/courses").send({ title: "A#1?/b" }).expect(201);
-    await agent.get(path("A#1?/b")).expect(200);
+    const id = await create(agent, "CS 101");
+    await agent
+      .put(path(id))
+      .send({ ...course("  A#1?/b "), id: UNKNOWN_ID, _id: UNKNOWN_ID })
+      .expect(200);
+    // The new title is stored trimmed
+    expect((await agent.get("/api/courses")).body).toEqual([{ id, ...course("A#1?/b") }]);
+    await agent.get(path(UNKNOWN_ID)).expect(404);
+  });
+
+  it("answer 404 for ids that are unknown or can't be ids", async () => {
+    const agent = await registered(newClient().agent);
+    await create(agent, "CS 101");
+    // ObjectId would accept any 12 characters, like the last one
+    for (const id of [UNKNOWN_ID, "CS%20101", "abc", "twelve-chars"]) {
+      await agent.get(path(id)).expect(404);
+      await agent.put(path(id)).send(course("CS 101")).expect(404);
+      await agent.delete(path(id)).expect(404);
+    }
+    expect((await agent.get("/api/courses")).body).toHaveLength(1);
   });
 
   it("refuse bad titles and course data", async () => {
@@ -51,45 +82,37 @@ describe("course routes", () => {
       .post("/api/courses")
       .send({ title: "x".repeat(61) })
       .expect(400);
-    await agent.post("/api/courses").send({ title: "CS 101" }).expect(201);
+    const id = await create(agent, "CS 101");
 
     const bad = course("CS 101") as unknown as { root: { children: { earned: unknown }[] } };
     bad.root.children[0].earned = "ninety";
-    await agent.put(path("CS 101")).send(bad).expect(400, '"Invalid course data."');
+    await agent.put(path(id)).send(bad).expect(400, '"Invalid course data."');
     await agent
-      .put(path("CS 101"))
+      .put(path(id))
       .send({ ...course("CS 101"), version: 1 })
       .expect(400);
-    await agent.put(path("CS 101")).send(course("   ")).expect(400);
+    await agent.put(path(id)).send(course("   ")).expect(400);
     // Nothing was stored
-    expect((await agent.get(path("CS 101"))).body.root.children).toHaveLength(3);
+    expect((await agent.get(path(id))).body.root.children).toHaveLength(3);
   });
 
   it("refuse a course that uses a name twice", async () => {
     const agent = await registered(newClient().agent);
-    await agent.post("/api/courses").send({ title: "CS 101" }).expect(201);
+    const id = await create(agent, "CS 101");
     const repeated = course("CS 101");
     repeated.root.children.push({ ...repeated.root.children[0], id: 3 });
-    const { body } = await agent.put(path("CS 101")).send(repeated).expect(400);
+    const { body } = await agent.put(path(id)).send(repeated).expect(400);
     expect(body).toBe('The name "HW" is used more than once.');
-  });
-
-  it("store a saved title trimmed", async () => {
-    const agent = await registered(newClient().agent);
-    await agent.post("/api/courses").send({ title: "CS 101" }).expect(201);
-    await agent.put(path("CS 101")).send(course("  CS 102 ")).expect(200);
-    await agent.get(path("CS 102")).expect(200);
   });
 
   it("keep titles unique per user, also when renaming", async () => {
     const agent = await registered(newClient().agent);
-    await agent.post("/api/courses").send({ title: "Physics" }).expect(201);
+    const physics = await create(agent, "Physics");
     await agent.post("/api/courses").send({ title: "Physics" }).expect(409);
-    await agent.post("/api/courses").send({ title: "Chemistry" }).expect(201);
-    await agent.put(path("Chemistry")).send(course("Physics")).expect(409);
+    const chemistry = await create(agent, "Chemistry");
+    await agent.put(path(chemistry)).send(course("Physics")).expect(409);
     // Saving under its own title isn't a clash
-    await agent.put(path("Physics")).send(course("Physics")).expect(200);
-    await agent.put(path("Missing")).send(course("Missing")).expect(404);
+    await agent.put(path(physics)).send(course("Physics")).expect(200);
   });
 
   it("keep titles unique even when requests arrive at once", async () => {
@@ -103,14 +126,14 @@ describe("course routes", () => {
     const { app } = newClient();
     const alice = await registered(newClient(app).agent, "alice");
     const bob = await registered(newClient(app).agent, "bob");
-    await alice.post("/api/courses").send({ title: "Physics" }).expect(201);
-    // Bob may use the same title, and can't see, change or delete Alice's
-    await bob.post("/api/courses").send({ title: "Physics" }).expect(201);
-    await bob.put(path("Physics")).send(course("Physics", 10)).expect(200);
-    await bob.delete(path("Physics")).expect(200);
-    expect((await bob.get("/api/courses")).body).toEqual([]);
-    const alices = await alice.get(path("Physics")).expect(200);
-    expect(alices.body).toEqual(templateCourse("Physics"));
+    const alices = await create(alice, "Physics");
+    // Bob may use the same title, and can't see, change or delete Alice's even with its id
+    await create(bob, "Physics");
+    await bob.get(path(alices)).expect(404);
+    await bob.put(path(alices)).send(course("Physics", 10)).expect(404);
+    await bob.delete(path(alices)).expect(404);
+    expect((await bob.get("/api/courses")).body).toHaveLength(1);
+    expect((await alice.get(path(alices)).expect(200)).body).toEqual({ id: alices, ...templateCourse("Physics") });
   });
 });
 

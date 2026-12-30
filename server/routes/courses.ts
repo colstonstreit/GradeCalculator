@@ -1,4 +1,5 @@
 import express, { type Request, type Response } from "express";
+import { ObjectId, type Filter, type WithId } from "mongodb";
 import { getDb, isDuplicateKeyError } from "../db/conn";
 import type { AuthUser } from "../sessions";
 import { templateCourse, type StoredCourse } from "../../common/course";
@@ -29,6 +30,17 @@ function requireUser(req: Request, res: Response): AuthUser | null {
   return req.user ?? null;
 }
 
+/** A course as it's sent to the client: with its _id as a plain `id`, and without its owner. */
+function toResponse({ _id, userID: _userID, ...course }: WithId<CourseDoc>) {
+  return { id: _id.toHexString(), ...course };
+}
+
+/** Matches the user's course with the id in the URL. If the id isn't an ObjectId, it matches nothing. */
+function ownCourse(id: string, user: AuthUser): Filter<CourseDoc> {
+  return { _id: /^[0-9a-f]{24}$/i.test(id) ? new ObjectId(id) : { $in: [] }, userID: user.id };
+}
+
+const NOT_FOUND = "That course doesn't exist.";
 const TITLE_TAKEN = "You already have a course with this name.";
 
 // List the user's courses
@@ -36,13 +48,11 @@ courseRouter.get("/", async (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
 
-  const list = await courses()
-    .find({ userID: user.id }, { projection: { _id: 0, userID: 0 } })
-    .toArray();
-  res.json(list);
+  const list = await courses().find({ userID: user.id }).toArray();
+  res.json(list.map(toResponse));
 });
 
-// Add a new course from the template
+// Add a new course from the template, answering with its id
 courseRouter.post("/", async (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
@@ -53,31 +63,32 @@ courseRouter.post("/", async (req, res) => {
     res.status(400).json(problem);
     return;
   }
+  let id: ObjectId;
   try {
-    await courses().insertOne({ ...templateCourse(title), userID: user.id });
+    ({ insertedId: id } = await courses().insertOne({ ...templateCourse(title), userID: user.id }));
   } catch (err) {
     if (!isDuplicateKeyError(err)) throw err;
     res.status(409).json(TITLE_TAKEN);
     return;
   }
-  res.status(201).json("Course created.");
+  res.status(201).json({ id: id.toHexString() });
 });
 
 // Get one course. Courses saved in an older format are sent as they are; the client converts them.
-courseRouter.get("/:title", async (req, res) => {
+courseRouter.get("/:id", async (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
 
-  const course = await courses().findOne({ title: req.params.title, userID: user.id }, { projection: { _id: 0, userID: 0 } });
+  const course = await courses().findOne(ownCourse(req.params.id, user));
   if (!course) {
-    res.status(404).json("You don't have a course by that name.");
+    res.status(404).json(NOT_FOUND);
     return;
   }
-  res.json(course);
+  res.json(toResponse(course));
 });
 
 // Save a course, which may also rename it
-courseRouter.put("/:title", async (req, res) => {
+courseRouter.put("/:id", async (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
 
@@ -87,7 +98,6 @@ courseRouter.put("/:title", async (req, res) => {
     return;
   }
 
-  const originalTitle = req.params.title;
   const { version, root, target, whatIf } = req.body;
   // Stored trimmed, as new courses are (validation only checks the trimmed title)
   const title: string = req.body.title.trim();
@@ -95,10 +105,10 @@ courseRouter.put("/:title", async (req, res) => {
   // Saving always writes the current format, so the old field goes
   let matchedCount: number;
   try {
-    ({ matchedCount } = await courses().updateOne(
-      { title: originalTitle, userID: user.id },
-      { $set: { version, title, root, target, whatIf }, $unset: { desiredScore: "" } }
-    ));
+    ({ matchedCount } = await courses().updateOne(ownCourse(req.params.id, user), {
+      $set: { version, title, root, target, whatIf },
+      $unset: { desiredScore: "" },
+    }));
   } catch (err) {
     // A rename to a title the user already has
     if (!isDuplicateKeyError(err)) throw err;
@@ -106,20 +116,20 @@ courseRouter.put("/:title", async (req, res) => {
     return;
   }
   if (matchedCount === 0) {
-    res.status(404).json("That course doesn't exist.");
+    res.status(404).json(NOT_FOUND);
     return;
   }
   res.json("Course saved.");
 });
 
 // Delete a course
-courseRouter.delete("/:title", async (req, res) => {
+courseRouter.delete("/:id", async (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
 
-  const { deletedCount } = await courses().deleteOne({ title: req.params.title, userID: user.id });
+  const { deletedCount } = await courses().deleteOne(ownCourse(req.params.id, user));
   if (deletedCount === 0) {
-    res.status(404).json("That course doesn't exist.");
+    res.status(404).json(NOT_FOUND);
     return;
   }
   res.json("Course deleted.");

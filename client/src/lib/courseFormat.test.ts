@@ -134,6 +134,14 @@ describe("serializeCourse", () => {
   });
 });
 
+describe("a course's own id", () => {
+  it("isn't saved with it, so an export never carries it", () => {
+    const course = { ...newCourse("CS 101"), id: "abc" };
+    expect(serializeCourse(course)).not.toHaveProperty("id");
+    expect(normalizeCourse({ ...serializeCourse(course), id: "abc" })).not.toHaveProperty("id");
+  });
+});
+
 describe("exportFileName", () => {
   it("keeps ordinary titles as they are", () => {
     expect(exportFileName("CS 101 (Fall)")).toBe("CS 101 (Fall)");

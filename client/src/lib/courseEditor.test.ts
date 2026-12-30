@@ -4,7 +4,7 @@ import { normalizeCourse } from "./courseFormat";
 import { getAt } from "./gradeTree";
 import * as fx from "./testFixtures";
 
-const open = (saved: unknown): EditorState => initEditor(normalizeCourse(saved));
+const open = (saved: unknown): EditorState => initEditor({ ...normalizeCourse(saved), id: "test" });
 const run = (state: EditorState, ...actions: EditorAction[]) => actions.reduce(editorReducer, state);
 const names = (state: EditorState, path: number[] = []) => {
   const node = getAt(state.course.root, path);

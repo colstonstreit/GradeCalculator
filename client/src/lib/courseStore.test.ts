@@ -23,12 +23,15 @@ describe("LocalCourseStore", () => {
     store = new LocalCourseStore(storage);
   });
 
+  const savedCourses = () => JSON.parse(storage.getItem("courses") ?? "[]");
+
   it("starts empty and creates courses from the template", async () => {
     expect(await store.list()).toEqual([]);
-    await store.create("CS 101");
-    const course = await store.get("CS 101");
+    const id = await store.create("CS 101");
+    const course = await store.get(id);
+    expect(course.id).toBe(id);
     expect(course.root.children.map((c) => c.name)).toEqual(["Homework", "Midterm", "Final"]);
-    expect(JSON.parse(storage.getItem("courses") ?? "")[0].version).toBe(3);
+    expect(savedCourses()).toMatchObject([{ id, version: 3 }]);
   });
 
   it("refuses a title that's already taken", async () => {
@@ -36,34 +39,36 @@ describe("LocalCourseStore", () => {
     await expect(store.create("CS 101")).rejects.toBeInstanceOf(TitleTakenError);
   });
 
-  it("saves edits and renames", async () => {
-    await store.create("CS 101");
-    const course = await store.get("CS 101");
-    await store.update("CS 101", { ...course, title: "CS 102", target: 75 });
-
-    await expect(store.get("CS 101")).rejects.toBeInstanceOf(CourseNotFoundError);
-    expect((await store.get("CS 102")).target).toBe(75);
-    expect(await store.list()).toHaveLength(1);
+  it("saves edits and renames under the same id", async () => {
+    const id = await store.create("CS 101");
+    await store.update(id, { ...(await store.get(id)), title: "CS 102", target: 75 });
+    expect(await store.list()).toMatchObject([{ id, title: "CS 102", target: 75 }]);
   });
 
   it("won't rename onto another course", async () => {
-    await store.create("A");
+    const a = await store.create("A");
     await store.create("B");
-    const a = await store.get("A");
-    await expect(store.update("A", { ...a, title: "B" })).rejects.toBeInstanceOf(TitleTakenError);
+    await expect(store.update(a, { ...(await store.get(a)), title: "B" })).rejects.toBeInstanceOf(TitleTakenError);
   });
 
   it("deletes courses", async () => {
-    await store.create("A");
+    const a = await store.create("A");
     await store.create("B");
-    await store.remove("A");
+    await store.remove(a);
     expect((await store.list()).map((c) => c.title)).toEqual(["B"]);
-    await expect(store.remove("A")).rejects.toBeInstanceOf(CourseNotFoundError);
+    await expect(store.remove(a)).rejects.toBeInstanceOf(CourseNotFoundError);
+    await expect(store.get(a)).rejects.toBeInstanceOf(CourseNotFoundError);
   });
 
-  it("handles titles with characters that mean something in URLs", async () => {
-    await store.create("A#1?/b");
-    expect((await store.get("A#1?/b")).title).toBe("A#1?/b");
+  it("gives courses without an id, or with a repeated one, an id that lasts", async () => {
+    storage.setItem("courses", JSON.stringify([{ ...fx.nested, id: "a" }, { ...fx.bonus, id: "a" }, fx.capped]));
+    const ids = (await store.list()).map((c) => c.id);
+    expect(ids[0]).toBe("a");
+    expect(new Set(ids).size).toBe(3);
+    expect((await store.list()).map((c) => c.id)).toEqual(ids);
+    expect((await store.get(ids[2])).title).toBe(fx.capped.title);
+    // Only the id was added
+    expect(savedCourses()[2]).toEqual({ ...fx.capped, id: ids[2] });
   });
 
   it("reads courses saved in the old format", async () => {
@@ -79,7 +84,13 @@ describe("TrackedCourseStore", () => {
   function controlledStore() {
     const finish: Array<(error?: Error) => void> = [];
     const write = () => new Promise<void>((resolve, reject) => finish.push((error) => (error ? reject(error) : resolve())));
-    const inner: CourseStore = { list: async () => [], get: async () => newCourse("CS 101"), create: write, update: write, remove: write };
+    const inner: CourseStore = {
+      list: async () => [],
+      get: async (id) => ({ ...newCourse("CS 101"), id }),
+      create: () => write().then(() => "new-id"),
+      update: write,
+      remove: write,
+    };
     return { store: new TrackedCourseStore(inner), finish };
   }
   const isDone = async (promise: Promise<void>) => {
@@ -95,8 +106,8 @@ describe("TrackedCourseStore", () => {
 
   it("waits for every write in progress, including ones that fail", async () => {
     const { store, finish } = controlledStore();
-    const update = store.update("CS 101", newCourse("CS 101"));
-    const remove = store.remove("Old").catch((error: Error) => error.message);
+    const update = store.update("a", newCourse("CS 101"));
+    const remove = store.remove("b").catch((error: Error) => error.message);
     const settled = store.settled();
 
     finish[0]();
@@ -112,8 +123,9 @@ describe("TrackedCourseStore", () => {
   it("doesn't wait for writes started after settled() was called", async () => {
     const { store, finish } = controlledStore();
     const settled = store.settled();
-    store.create("New");
+    const created = store.create("New");
     expect(await isDone(settled)).toBe(true);
     finish[0]();
+    expect(await created).toBe("new-id");
   });
 });

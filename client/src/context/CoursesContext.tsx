@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { LocalCourseStore, RemoteCourseStore, TrackedCourseStore, type CourseStore } from "../lib/courseStore";
 import { normalizeCourse } from "../lib/courseFormat";
 import { errorMessage } from "../lib/api";
-import type { Course } from "../types";
+import type { Course, CourseContent } from "../types";
 import { useToast } from "../components/Toast";
 import { useSession } from "./SessionContext";
 
@@ -15,12 +15,12 @@ interface CoursesContextValue {
   /** Whether `courses` has been loaded from the current store. */
   loaded: boolean;
   refresh: () => Promise<void>;
-  /** Creates a course from the template and resolves with its title. */
+  /** Creates a course from the template and resolves with its id. */
   createCourse: (title: string) => Promise<string>;
-  /** Creates a course from an exported file's contents and resolves with its title. */
-  importCourse: (fileText: string) => Promise<string>;
-  /** Update the cached list after a save, without refetching. */
-  replaceCourse: (originalTitle: string, course: Course | null) => void;
+  /** Creates a course from an exported file's contents. Its title gets a number if it's taken. */
+  importCourse: (fileText: string) => Promise<{ id: string; title: string }>;
+  /** Update the cached list after a save (or a delete, with null), without refetching. */
+  replaceCourse: (id: string, course: Course | null) => void;
   saveStatus: SaveStatus;
   setSaveStatus: (status: SaveStatus) => void;
   /** Resolves once every save started so far has finished. */
@@ -77,16 +77,16 @@ export function CoursesProvider({ children }: { children: ReactNode }) {
     async (rawTitle: string) => {
       const title = rawTitle.trim();
       if (!title) throw new Error("Give the course a name.");
-      await store.create(title);
+      const id = await store.create(title);
       await refresh();
-      return title;
+      return id;
     },
     [store, refresh]
   );
 
   const importCourse = useCallback(
     async (fileText: string) => {
-      let imported: Course;
+      let imported: CourseContent;
       try {
         imported = normalizeCourse(JSON.parse(fileText));
       } catch {
@@ -99,23 +99,20 @@ export function CoursesProvider({ children }: { children: ReactNode }) {
       let title = base;
       for (let n = 2; taken.has(title); n++) title = `${base} (${n})`;
 
-      await store.create(title);
-      await store.update(title, { ...imported, title });
+      const id = await store.create(title);
+      await store.update(id, { ...imported, title });
       await refresh();
-      return title;
+      return { id, title };
     },
     [courses, store, refresh]
   );
 
-  const replaceCourse = useCallback((originalTitle: string, course: Course | null) => {
+  const replaceCourse = useCallback((id: string, course: Course | null) => {
     setList(
       (prev) =>
         prev && {
           ...prev,
-          courses:
-            course === null
-              ? prev.courses.filter((c) => c.title !== originalTitle)
-              : prev.courses.map((c) => (c.title === originalTitle ? course : c)),
+          courses: course === null ? prev.courses.filter((c) => c.id !== id) : prev.courses.map((c) => (c.id === id ? course : c)),
         }
     );
   }, []);
