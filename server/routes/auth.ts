@@ -1,6 +1,7 @@
 import express, { type CookieOptions, type Response } from "express";
 import { getDb, isDuplicateKeyError } from "../db/conn";
 import { createSession, deleteSession, type AuthUser } from "../sessions";
+import { sendError, sendMessage } from "../respond";
 import { RateLimiter } from "../rateLimit";
 import { hashPassword, verifyPassword } from "../crypto";
 import { passwordProblem, readCredentials, usernameProblem } from "../validation";
@@ -30,7 +31,7 @@ const cookieOptions: CookieOptions = {
   path: "/",
 };
 
-/** Sends the session cookie, set to expire with the session. Also used when a session is renewed (server.ts). */
+/** Sends the session cookie, set to expire with the session. Also used when a session is renewed (app.ts). */
 export function setAuthCookie(res: Response, token: string, expiresAt: Date) {
   res.cookie(AUTH_COOKIE, token, { ...cookieOptions, expires: expiresAt });
 }
@@ -47,7 +48,7 @@ function refuseIfLimited(res: Response, limiter: RateLimiter, keys: string[]): b
   const waitMs = Math.max(...keys.map((key) => limiter.blockedFor(key)));
   if (waitMs <= 0) return false;
   res.set("Retry-After", String(Math.ceil(waitMs / 1000)));
-  res.status(429).json("Too many attempts. Try again in a few minutes.");
+  sendError(res, 429, "Too many attempts. Try again in a few minutes.");
   return true;
 }
 
@@ -71,13 +72,13 @@ export function createAuthRouter() {
   authRouter.post("/register", async (req, res) => {
     const credentials = readCredentials(req.body);
     if (!credentials) {
-      res.status(400).json("Enter a username and password.");
+      sendError(res, 400, "Enter a username and password.");
       return;
     }
     const { username, password } = credentials;
     const problem = usernameProblem(username) ?? passwordProblem(password);
     if (problem) {
-      res.status(400).json(problem);
+      sendError(res, 400, problem);
       return;
     }
     const ipKey = `ip:${req.ip}`;
@@ -87,11 +88,11 @@ export function createAuthRouter() {
     try {
       const { insertedId } = await users().insertOne({ username, passwordHash: await hashPassword(password) });
       await logIn(res, { username, id: insertedId.toJSON() });
-      res.status(201).json("Registered.");
+      sendMessage(res, "Registered.", 201);
     } catch (err) {
       // The unique index on username (see setUpUsers)
       if (isDuplicateKeyError(err)) {
-        res.status(409).json("That username is taken.");
+        sendError(res, 409, "That username is taken.");
         return;
       }
       throw err;
@@ -102,7 +103,7 @@ export function createAuthRouter() {
   authRouter.post("/login", async (req, res) => {
     const credentials = readCredentials(req.body);
     if (!credentials) {
-      res.status(400).json("Enter a username and password.");
+      sendError(res, 400, "Enter a username and password.");
       return;
     }
     const keys = [`ip:${req.ip}`, `user:${credentials.username}`];
@@ -112,20 +113,20 @@ export function createAuthRouter() {
     // The same answer whether the username or the password is wrong, so it doesn't reveal which usernames exist
     if (!user?.passwordHash || !(await verifyPassword(credentials.password, user.passwordHash))) {
       for (const key of keys) failedLogins.record(key);
-      res.status(400).json("Invalid username or password.");
+      sendError(res, 401, "Invalid username or password.");
       return;
     }
     // The right password ends that username's lockout; the address's count stays
     failedLogins.clear(`user:${credentials.username}`);
     await logIn(res, { username: user.username, id: user._id.toJSON() });
-    res.json("Logged in.");
+    sendMessage(res, "Logged in.");
   });
 
   // Log out
   authRouter.post("/logout", async (req, res) => {
     if (req.authToken) await deleteSession(req.authToken);
     res.clearCookie(AUTH_COOKIE, cookieOptions);
-    res.json("Logged out.");
+    sendMessage(res, "Logged out.");
   });
 
   return authRouter;

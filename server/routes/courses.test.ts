@@ -86,7 +86,7 @@ describe("course routes", () => {
 
     const bad = course("CS 101") as unknown as { root: { children: { earned: unknown }[] } };
     bad.root.children[0].earned = "ninety";
-    await agent.put(path(id)).send(bad).expect(400, '"Invalid course data."');
+    await agent.put(path(id)).send(bad).expect(400, { error: "Invalid course data." });
     await agent
       .put(path(id))
       .send({ ...course("CS 101"), version: 1 })
@@ -102,7 +102,7 @@ describe("course routes", () => {
     const repeated = course("CS 101");
     repeated.root.children.push({ ...repeated.root.children[0], id: 3 });
     const { body } = await agent.put(path(id)).send(repeated).expect(400);
-    expect(body).toBe('The name "HW" is used more than once.');
+    expect(body).toEqual({ error: 'The name "HW" is used more than once.' });
   });
 
   it("keep titles unique per user, also when renaming", async () => {
@@ -140,13 +140,12 @@ describe("course routes", () => {
 describe("the API as a whole", () => {
   it("answers unknown routes and malformed JSON with JSON errors", async () => {
     const { agent } = newClient();
-    await agent.get("/api/nothing/here").expect(404).expect("Content-Type", /json/);
+    await agent.get("/api/nothing/here").expect(404, { error: "No such API route." });
     await agent
       .post("/api/auth/login")
       .set("Content-Type", "application/json")
       .send("{bad json")
-      .expect(400)
-      .expect("Content-Type", /json/);
+      .expect(400, { error: "The request couldn't be read." });
   });
 
   it("answers a database failure with a JSON 500", async () => {
@@ -156,7 +155,7 @@ describe("the API as a whole", () => {
       throw new Error("connection lost");
     });
     try {
-      await agent.get("/api/courses").expect(500, '"Something went wrong on the server."');
+      await agent.get("/api/courses").expect(500, { error: "Something went wrong on the server." });
       expect(log).toHaveBeenCalled();
     } finally {
       collection.mockRestore();

@@ -6,6 +6,7 @@ import * as auth from "./routes/auth";
 import * as user from "./routes/user";
 import * as course from "./routes/courses";
 import { findSession } from "./sessions";
+import { sendError } from "./respond";
 import { clientErrorStatus } from "./errors";
 import { CLIENT_BUILD_DIR } from "./paths";
 
@@ -38,10 +39,9 @@ export function createApp({ logRequests = true }: AppOptions = {}): Express {
   app.use("/api", async (req, res, next) => {
     const token: unknown = req.cookies?.[auth.AUTH_COOKIE];
     if (typeof token === "string") {
-      // Using the site keeps the session going, but the page's background check every 15 seconds
-      // doesn't count, or an open tab would keep a session alive for the full 30 days
-      const renew = !(req.method === "GET" && req.path === "/user/loginStatus");
-      const session = await findSession(token, { renew });
+      // This also keeps the session going. The client only sends requests when the site is being used, never on a
+      // timer, so a tab left open doesn't keep a session alive.
+      const session = await findSession(token);
       if (session) {
         req.user = session.user;
         req.authToken = token;
@@ -59,13 +59,13 @@ export function createApp({ logRequests = true }: AppOptions = {}): Express {
     });
   }
 
-  // Use Routers. Every /api route answers in JSON; errors are a JSON string to show the user.
+  // Use Routers. Every /api route answers in JSON; errors are { error }, with a message to show the user (see respond.ts).
   app.use("/api/auth", auth.createAuthRouter());
   app.use("/api/user", user.router);
   app.use("/api/courses", course.router);
   // Don't let unknown API paths fall through to the React app below
   app.use("/api", (_req, res) => {
-    res.status(404).json("No such API route.");
+    sendError(res, 404, "No such API route.");
   });
 
   // Anything a route throws (e.g. the database is unreachable) still answers in JSON, as the client expects.
@@ -76,7 +76,8 @@ export function createApp({ logRequests = true }: AppOptions = {}): Express {
     if (status === null) console.error("Error handling", req.method, req.originalUrl, err);
     // The response may already be partly sent; then only Express can end it
     if (res.headersSent) return next(err);
-    res.status(status ?? 500).json(status === null ? "Something went wrong on the server." : "The request couldn't be read.");
+    if (status === null) sendError(res, 500, "Something went wrong on the server.");
+    else sendError(res, status, "The request couldn't be read.");
   });
 
   // Default to React App for other routing

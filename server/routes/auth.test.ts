@@ -14,8 +14,8 @@ describe("POST /api/auth/register", () => {
     await agent
       .post("/api/auth/register")
       .send({ username: "alice", password: "short" })
-      .expect(400, '"Passwords need at least 8 characters."');
-    await agent.post("/api/auth/register").send({ username: "alice" }).expect(400, '"Enter a username and password."');
+      .expect(400, { error: "Passwords need at least 8 characters." });
+    await agent.post("/api/auth/register").send({ username: "alice" }).expect(400, { error: "Enter a username and password." });
     expect(await db().collection("Users").countDocuments()).toBe(0);
   });
 
@@ -50,9 +50,10 @@ describe("POST /api/auth/login", () => {
   it("gives the same answer for a wrong password and an unknown user", async () => {
     await registered(newClient().agent);
     const { agent } = newClient();
-    const wrong = await agent.post("/api/auth/login").send({ username: "alice", password: "wrong password" }).expect(400);
-    const unknown = await agent.post("/api/auth/login").send({ username: "nobody", password: "whatever" }).expect(400);
-    expect(wrong.body).toBe(unknown.body);
+    const wrong = await agent.post("/api/auth/login").send({ username: "alice", password: "wrong password" }).expect(401);
+    const unknown = await agent.post("/api/auth/login").send({ username: "nobody", password: "whatever" }).expect(401);
+    expect(wrong.body).toEqual({ error: "Invalid username or password." });
+    expect(unknown.body).toEqual(wrong.body);
     await agent.get("/api/user/loginStatus").expect(200, { loggedIn: false });
   });
 
@@ -67,9 +68,33 @@ describe("POST /api/auth/login", () => {
     const { app } = newClient();
     await registered(newClient(app).agent);
     const { agent } = newClient(app);
-    for (let i = 0; i < 10; i++) await agent.post("/api/auth/login").send({ username: "alice", password: "wrong password" }).expect(400);
+    for (let i = 0; i < 10; i++) await agent.post("/api/auth/login").send({ username: "alice", password: "wrong password" }).expect(401);
     await agent.post("/api/auth/login").send({ username: "alice", password: "wrong password" }).expect(429);
     await agent.post("/api/auth/login").send({ username: "alice", password: "correct horse" }).expect(429);
+  });
+});
+
+describe("a session", () => {
+  it("is renewed by any request once it's more than half used", async () => {
+    const { agent } = newClient();
+    await registered(agent);
+    const sessions = db().collection("Sessions");
+    expect((await agent.get("/api/user/loginStatus")).headers["set-cookie"]).toBeUndefined();
+
+    const soon = new Date(Date.now() + 10 * 60 * 1000);
+    await sessions.updateOne({}, { $set: { expiresAt: soon } });
+    const res = await agent.get("/api/user/loginStatus").expect(200, { loggedIn: true });
+    expect(cookieOf(res)).toContain("AuthToken=");
+    expect((await sessions.findOne({}))?.expiresAt.getTime()).toBeGreaterThan(soon.getTime());
+  });
+
+  it("is refused once it has expired", async () => {
+    const { agent } = newClient();
+    await registered(agent);
+    await db()
+      .collection("Sessions")
+      .updateOne({}, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    await agent.get("/api/courses").expect(401, { error: "You are not logged in." });
   });
 });
 

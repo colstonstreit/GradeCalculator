@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, fetchLoggedIn } from "../lib/api";
+import { api, fetchLoggedIn, onUnauthorized } from "../lib/api";
 
 export interface Credentials {
   username: string;
@@ -9,6 +9,11 @@ export interface Credentials {
 interface SessionContextValue {
   /** Whether this browser has an account session. False also when there's no server at all (offline mode). */
   loggedIn: boolean;
+  /**
+   * Whether the server has refused a request because the session ran out. `loggedIn` stays true meanwhile: the
+   * page still shows the account's courses, and SessionGuard asks the user to log in again.
+   */
+  expired: boolean;
   /** Logs in, or throws an ApiError with the server's reason (e.g. a wrong password). */
   logIn: (credentials: Credentials) => Promise<void>;
   /** Creates an account and logs into it, or throws an ApiError with the server's reason (e.g. the name is taken). */
@@ -25,28 +30,37 @@ const SessionContext = createContext<SessionContextValue | null>(null);
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
+  const [expired, setExpired] = useState(false);
 
   useEffect(() => {
     // No answer means no server, so the app works offline
     fetchLoggedIn().then(setLoggedIn, () => setLoggedIn(false));
   }, []);
 
+  useEffect(() => (loggedIn ? onUnauthorized(() => setExpired(true)) : undefined), [loggedIn]);
+
   const logIn = useCallback(async (credentials: Credentials) => {
     await api("POST", "/api/auth/login", credentials);
     setLoggedIn(true);
+    setExpired(false);
   }, []);
 
   const register = useCallback(async (credentials: Credentials) => {
     await api("POST", "/api/auth/register", credentials);
     setLoggedIn(true);
+    setExpired(false);
   }, []);
 
   const logOut = useCallback(async () => {
     await api("POST", "/api/auth/logout").catch(() => {});
     setLoggedIn(false);
+    setExpired(false);
   }, []);
 
-  const value = useMemo(() => (loggedIn === null ? null : { loggedIn, logIn, register, logOut }), [loggedIn, logIn, register, logOut]);
+  const value = useMemo(
+    () => (loggedIn === null ? null : { loggedIn, expired, logIn, register, logOut }),
+    [loggedIn, expired, logIn, register, logOut]
+  );
 
   return value && <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

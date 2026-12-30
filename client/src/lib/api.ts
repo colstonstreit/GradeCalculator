@@ -5,7 +5,7 @@
  * only write the success path and one `catch`. The body comes back as `unknown`: the server is
  * outside this program, so callers check what they got rather than trusting a type parameter.
  *
- * Every /api route answers in JSON, and errors are a JSON string meant for the user
+ * Every /api route answers in JSON, and errors are `{ error }` with a message meant for the user
  * (e.g. "Usernames are 3 to 30 letters…"). Anything else, such as a static host's 404 page when
  * there is no server at all, is treated as "no message".
  */
@@ -25,6 +25,25 @@ export class ApiError extends Error {
   }
 }
 
+type Listener = () => void;
+const unauthorizedListeners = new Set<Listener>();
+
+/**
+ * Calls `listener` whenever a request is refused because there's no valid session, e.g. because it expired.
+ * Returns a function that stops it.
+ */
+export function onUnauthorized(listener: Listener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
+/** Whether `error` is the server refusing a request for lack of a valid session. */
+export function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 export async function api(method: Method, path: string, body?: unknown): Promise<unknown> {
@@ -41,7 +60,11 @@ export async function api(method: Method, path: string, body?: unknown): Promise
   }
 
   const content = await readJson(response);
-  if (!response.ok) throw new ApiError(response.status, typeof content === "string" ? content : null);
+  if (!response.ok) {
+    // From /api/auth, a 401 is about the password that was sent, not the session
+    if (response.status === 401 && !path.startsWith("/api/auth/")) unauthorizedListeners.forEach((listener) => listener());
+    throw new ApiError(response.status, isRecord(content) && typeof content.error === "string" ? content.error : null);
+  }
   return content;
 }
 

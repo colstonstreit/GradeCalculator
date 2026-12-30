@@ -71,9 +71,9 @@ export interface FoundSession {
 
 /**
  * The session a token belongs to, or null if it's unknown or expired.
- * With `renew`, counts this request as activity (see `shouldRenew`).
+ * Counts as using the session, which may push its end back (see `shouldRenew`).
  */
-export async function findSession(token: string, { renew }: { renew: boolean }): Promise<FoundSession | null> {
+export async function findSession(token: string): Promise<FoundSession | null> {
   const tokenHash = hashToken(token);
   const now = Date.now();
   // MongoDB only clears out expired sessions about once a minute, so check the time as well
@@ -82,7 +82,7 @@ export async function findSession(token: string, { renew }: { renew: boolean }):
 
   const user = { username: session.username, id: session.userID };
   const createdAt = startOf(session);
-  if (!renew || !shouldRenew(now, createdAt.getTime(), session.expiresAt.getTime())) return { user, renewedUntil: null };
+  if (!shouldRenew(now, createdAt.getTime(), session.expiresAt.getTime())) return { user, renewedUntil: null };
 
   const expiresAt = new Date(nextExpiry(now, createdAt.getTime()));
   await sessions().updateOne({ tokenHash }, { $set: { createdAt, expiresAt } });

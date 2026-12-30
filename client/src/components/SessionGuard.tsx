@@ -1,31 +1,22 @@
-import { useState, useEffect, type ReactNode } from "react";
-import { useLoginStatus } from "../hooks/useLoginStatus";
+import type { ReactNode } from "react";
 import { useSession } from "../context/SessionContext";
 import { CredentialFields, useCredentialsForm } from "./CredentialsForm";
 import { Dialog } from "./Dialog";
 
 /** Wraps pages that save online: if the session expires, asks the user to log in again in place. */
 export function SessionGuard({ children }: { children?: ReactNode }) {
-  const { loggedIn: startedLoggedIn, logIn } = useSession();
-  const loggedIn = useLoginStatus(startedLoggedIn);
-  const [justLoggedIn, setJustLoggedIn] = useState(false);
+  const { expired, logIn } = useSession();
   const { error, submit, clearError } = useCredentialsForm(logIn, "Can't reach the server right now.");
 
   async function handleSubmit(form: HTMLFormElement) {
-    if (!(await submit(form))) return;
-    setJustLoggedIn(true);
-    form.reset();
+    if (await submit(form)) form.reset();
   }
-
-  useEffect(() => {
-    if (loggedIn) setJustLoggedIn(false);
-  }, [loggedIn]);
 
   return (
     <>
       {children}
       <Dialog
-        open={startedLoggedIn && !loggedIn && !justLoggedIn}
+        open={expired}
         title="Please log in again"
         onClose={() => {}}
         dismissable={false}

@@ -1,6 +1,7 @@
 import express, { type Request, type Response } from "express";
 import { ObjectId, type Filter, type WithId } from "mongodb";
 import { getDb, isDuplicateKeyError } from "../db/conn";
+import { sendError, sendMessage } from "../respond";
 import type { AuthUser } from "../sessions";
 import { templateCourse, type StoredCourse } from "../../common/course";
 import { courseBodyProblem, titleProblem } from "../../common/validateCourse";
@@ -26,7 +27,7 @@ export async function setUpCourses(): Promise<void> {
 
 /** The logged-in user, or null after answering 401. */
 function requireUser(req: Request, res: Response): AuthUser | null {
-  if (!req.user) res.status(401).json("You are not logged in.");
+  if (!req.user) sendError(res, 401, "You are not logged in.");
   return req.user ?? null;
 }
 
@@ -60,7 +61,7 @@ courseRouter.post("/", async (req, res) => {
   const title: string = typeof req.body?.title === "string" ? req.body.title.trim() : "";
   const problem = titleProblem(title);
   if (problem) {
-    res.status(400).json(problem);
+    sendError(res, 400, problem);
     return;
   }
   let id: ObjectId;
@@ -68,7 +69,7 @@ courseRouter.post("/", async (req, res) => {
     ({ insertedId: id } = await courses().insertOne({ ...templateCourse(title), userID: user.id }));
   } catch (err) {
     if (!isDuplicateKeyError(err)) throw err;
-    res.status(409).json(TITLE_TAKEN);
+    sendError(res, 409, TITLE_TAKEN);
     return;
   }
   res.status(201).json({ id: id.toHexString() });
@@ -81,7 +82,7 @@ courseRouter.get("/:id", async (req, res) => {
 
   const course = await courses().findOne(ownCourse(req.params.id, user));
   if (!course) {
-    res.status(404).json(NOT_FOUND);
+    sendError(res, 404, NOT_FOUND);
     return;
   }
   res.json(toResponse(course));
@@ -94,7 +95,7 @@ courseRouter.put("/:id", async (req, res) => {
 
   const problem = courseBodyProblem(req.body);
   if (problem) {
-    res.status(400).json(problem);
+    sendError(res, 400, problem);
     return;
   }
 
@@ -112,14 +113,14 @@ courseRouter.put("/:id", async (req, res) => {
   } catch (err) {
     // A rename to a title the user already has
     if (!isDuplicateKeyError(err)) throw err;
-    res.status(409).json(TITLE_TAKEN);
+    sendError(res, 409, TITLE_TAKEN);
     return;
   }
   if (matchedCount === 0) {
-    res.status(404).json(NOT_FOUND);
+    sendError(res, 404, NOT_FOUND);
     return;
   }
-  res.json("Course saved.");
+  sendMessage(res, "Course saved.");
 });
 
 // Delete a course
@@ -129,10 +130,10 @@ courseRouter.delete("/:id", async (req, res) => {
 
   const { deletedCount } = await courses().deleteOne(ownCourse(req.params.id, user));
   if (deletedCount === 0) {
-    res.status(404).json(NOT_FOUND);
+    sendError(res, 404, NOT_FOUND);
     return;
   }
-  res.json("Course deleted.");
+  sendMessage(res, "Course deleted.");
 });
 
 export const router = courseRouter;

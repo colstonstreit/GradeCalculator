@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, fetchLoggedIn, serverMessageOr } from "./api";
+import { api, ApiError, fetchLoggedIn, onUnauthorized, serverMessageOr } from "./api";
 
 /** Makes the next fetch answer with this body and status. */
 function answer(status: number, body: string, contentType: string) {
@@ -30,7 +30,7 @@ describe("api", () => {
   });
 
   it("sends a JSON body", async () => {
-    answer(200, '"ok"', "application/json");
+    answer(200, '{"message":"ok"}', "application/json");
     await api("POST", "/api/courses", { title: "CS 101" });
     expect(fetch).toHaveBeenCalledWith("/api/courses", {
       method: "POST",
@@ -40,7 +40,7 @@ describe("api", () => {
   });
 
   it("passes on the server's message for errors", async () => {
-    answer(409, '"You already have a course with this name."', "application/json");
+    answer(409, '{"error":"You already have a course with this name."}', "application/json");
     const error = await failure(api("POST", "/api/courses", { title: "CS 101" }));
     expect(error.status).toBe(409);
     expect(error.serverMessage).toBe("You already have a course with this name.");
@@ -63,6 +63,25 @@ describe("api", () => {
     const error = await failure(api("GET", "/api/courses"));
     expect(error.status).toBe(0);
     expect(error.serverMessage).toBeNull();
+  });
+});
+
+describe("onUnauthorized", () => {
+  it("is told when a request has no valid session, but not about a wrong password", async () => {
+    const listener = vi.fn();
+    const stop = onUnauthorized(listener);
+    answer(401, '{"error":"Invalid username or password."}', "application/json");
+    await failure(api("POST", "/api/auth/login", {}));
+    answer(404, '{"error":"That course doesn\'t exist."}', "application/json");
+    await failure(api("GET", "/api/courses/1"));
+    expect(listener).not.toHaveBeenCalled();
+
+    answer(401, '{"error":"You are not logged in."}', "application/json");
+    await failure(api("GET", "/api/courses"));
+    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
+    await failure(api("GET", "/api/courses"));
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });
 
