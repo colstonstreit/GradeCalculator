@@ -15,6 +15,10 @@ React + TypeScript single-page app, built with [Vite](https://vite.dev/).
 
 Without the server running, the app works in offline mode and saves courses to the browser's localStorage.
 
+## Saved courses
+
+Courses are saved in the format defined in `../common/course.ts` (currently version 3), in localStorage, on the server and in export files alike. Every item and category has an `id` that stays the same when it's renamed or moved, and the What-if settings refer to items by it. `src/lib/courseFormat.ts` still reads older formats: it adds missing ids and numbers repeated names, e.g. "Item 1 (2)".
+
 ## Deployment
 
 Pushing to `main` builds and deploys the app to GitHub Pages using `.github/workflows/deploy.yml`.

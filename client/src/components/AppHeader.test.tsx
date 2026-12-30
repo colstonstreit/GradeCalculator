@@ -25,7 +25,7 @@ const exportFile = (contents: unknown, name = "CS 101.txt") => new File([JSON.st
 describe("importing a course (offline)", () => {
   it("adds an exported course and opens it", async () => {
     const exported = templateCourse("CS 101");
-    exported.root.children[0] = { kind: "item", name: "Homework", weight: 50, isBonus: false, earned: 95, possible: 100 };
+    exported.root.children[0] = { kind: "item", id: 2, name: "Homework", weight: 50, isBonus: false, earned: 95, possible: 100 };
     const user = await renderApp("/courses");
 
     await importFile(user, exportFile(exported));
@@ -43,6 +43,17 @@ describe("importing a course (offline)", () => {
 
     expect(await screen.findByText('Imported "CS 101 (2)".')).toBeInTheDocument();
     expect((await store.list()).map((c) => c.title)).toEqual(["CS 101", "CS 101 (2)"]);
+  });
+
+  it("numbers repeated names from an older export", async () => {
+    const child = { kind: "item", name: "Item 1", weight: 1, isBonus: false, earned: 80, possible: 100 };
+    const exported = { version: 2, title: "Old", root: { ...templateCourse("Old").root, children: [child, child] } };
+    const user = await renderApp("/courses");
+
+    await importFile(user, exportFile(exported));
+
+    expect(await screen.findByLabelText("Points earned on Item 1")).toHaveValue("80");
+    expect(screen.getByLabelText("Points earned on Item 1 (2)")).toHaveValue("80");
   });
 
   it("says so when the file isn't a course", async () => {

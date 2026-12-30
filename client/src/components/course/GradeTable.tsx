@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent } from "react";
 import type { GradeNode, Group } from "../../types";
 import { displayScore, droppedIds, floor, formatNeeded, type RequiredAverage } from "../../lib/grading";
-import { isWeightLocked, samePath, type Path } from "../../lib/gradeTree";
+import { isWeightLocked, nameProblem, samePath, type Path } from "../../lib/gradeTree";
 import type { EditorDispatch } from "../../lib/courseEditor";
 import { NumberInput, TextInput, nameRegex } from "../Inputs";
 import { ChevronDownIcon, ChevronRightIcon, MoreIcon } from "../Icons";
@@ -161,6 +161,7 @@ export function GradeTable({ root, collapsed, selectedPath, focusId, need, dispa
                   <TextInput
                     className={styles.nameInput}
                     regex={nameRegex}
+                    problem={(name) => nameProblem(root, path, name)}
                     value={node.name}
                     placeholder={node.kind === "item" ? "Item name" : "Category name"}
                     aria-label="Name"

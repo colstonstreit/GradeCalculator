@@ -27,6 +27,36 @@ describe("editorReducer: editing fields", () => {
   });
 });
 
+describe("editorReducer: names", () => {
+  it("ignores a rename to a name in use", () => {
+    const start = open(fx.nested);
+    expect(run(start, { type: "rename", path: [0, 0], name: "Exam" })).toBe(start);
+  });
+
+  it("gives every added category and first item a new name", () => {
+    const state = run(
+      open(fx.customWeights),
+      { type: "addCategory" },
+      { type: "addCategory" },
+      { type: "addSubcategory", path: [3] },
+      { type: "addSubcategory", path: [4] }
+    );
+    expect(names(state, [3])).toEqual(["Item 1", "New category"]);
+    expect(names(state, [4])).toEqual(["Item 2", "New category (2)"]);
+    expect(names(state, [3, 1])).toEqual(["Item 3"]);
+    expect(names(state, [4, 1])).toEqual(["Item 4"]);
+  });
+
+  it("keeps the name and id when an item becomes a category and back", () => {
+    const start = open(fx.customWeights);
+    const category = run(start, { type: "addItems", path: [0], names: ["HW 1"] });
+    const item = run(category, { type: "delete", path: [0, 0] });
+    const { id } = start.course.root.children[0];
+    expect(getAt(category.course.root, [0])).toMatchObject({ kind: "group", name: "Homework", id });
+    expect(getAt(item.course.root, [0])).toMatchObject({ kind: "item", name: "Homework", id });
+  });
+});
+
 describe("editorReducer: adding rows", () => {
   it("adds an item after the selected item, selects it and asks for focus", () => {
     const state = run(open(fx.customWeights), { type: "select", path: [0] }, { type: "addItem" });

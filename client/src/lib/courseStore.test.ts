@@ -28,7 +28,7 @@ describe("LocalCourseStore", () => {
     await store.create("CS 101");
     const course = await store.get("CS 101");
     expect(course.root.children.map((c) => c.name)).toEqual(["Homework", "Midterm", "Final"]);
-    expect(JSON.parse(storage.getItem("courses") ?? "")[0].version).toBe(2);
+    expect(JSON.parse(storage.getItem("courses") ?? "")[0].version).toBe(3);
   });
 
   it("refuses a title that's already taken", async () => {

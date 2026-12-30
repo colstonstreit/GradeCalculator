@@ -3,19 +3,13 @@
  * which is defined in common/course.ts.
  *
  * The rest of the app only sees `Course`. Saved data is read through `normalizeCourse`, which also
- * accepts the format used before version 2, and written through `serializeCourse`.
+ * accepts the formats before version 3, and written through `serializeCourse`.
  */
-import {
-  DEFAULT_TARGET,
-  FORMAT_VERSION,
-  emptyWhatIf,
-  templateCourse,
-  type StoredCourse,
-  type StoredGroup,
-  type StoredNode,
-} from "../../../common/course";
-import type { Course, GradeNode, Group, WeightMode, WhatIfSettings } from "../types";
-import { newGroup, newItem } from "./nodes";
+import { DEFAULT_TARGET, FORMAT_VERSION, emptyWhatIf, templateCourse, type StoredCourse } from "../../../common/course";
+import type { Course, GradeNode, Item, WeightMode, WhatIfSettings } from "../types";
+import { withUniqueNames } from "./gradeTree";
+import { ungradedItems } from "./grading";
+import { newGroup, newItem, reserveId } from "./nodes";
 
 /** A new course from the template in common/course.ts, the same one the server uses. */
 export function newCourse(title: string): Course {
@@ -28,20 +22,10 @@ export function serializeCourse(course: Course): StoredCourse {
   return {
     version: FORMAT_VERSION,
     title: course.title,
-    root: serializeGroup(course.root),
+    root: course.root,
     target: course.target,
     whatIf: course.whatIf,
   };
-}
-
-function serializeGroup({ id: _id, children, ...rest }: Group): StoredGroup {
-  return { ...rest, children: children.map(serializeNode) };
-}
-
-function serializeNode(node: GradeNode): StoredNode {
-  if (node.kind === "group") return serializeGroup(node);
-  const { id: _id, ...rest } = node;
-  return rest;
 }
 
 // ---- Reading ----
@@ -52,18 +36,40 @@ export class InvalidCourseError extends Error {
   }
 }
 
-/** Reads a saved course in any format, filling in defaults and giving every node a fresh id. */
+/** Reads a saved course in any format, filling in defaults, missing ids, and numbers for repeated names. */
 export function normalizeCourse(raw: unknown): Course {
   if (!isRecord(raw) || typeof raw.title !== "string") throw new InvalidCourseError();
-  const root = readNode(raw.root);
+  // Before any new ids are given out, so none of them matches one that's saved further on
+  reserveSavedIds(raw.root);
+  const root = readNode(raw.root, new Set());
   if (root.kind !== "group") throw new InvalidCourseError();
 
-  return { title: raw.title, root, target: readTarget(raw), whatIf: readWhatIf(raw) };
+  // The What-if settings are read first: older formats refer to items by the names they were saved with
+  const whatIf = readWhatIf(raw, root);
+  return { title: raw.title, root: withUniqueNames(root), target: readTarget(raw), whatIf };
 }
 
-function readNode(raw: unknown): GradeNode {
+/** Far more than any course reaches. A larger id in a damaged file is replaced, so ids never run out of exact numbers. */
+const MAX_SAVED_ID = 1_000_000_000;
+
+function savedId(raw: unknown): number | undefined {
+  return typeof raw === "number" && Number.isInteger(raw) && raw > 0 && raw <= MAX_SAVED_ID ? raw : undefined;
+}
+
+function reserveSavedIds(raw: unknown) {
+  if (!isRecord(raw)) return;
+  reserveId(savedId(raw.id) ?? 0);
+  if (Array.isArray(raw.children)) raw.children.forEach(reserveSavedIds);
+}
+
+/** `usedIds` holds the ids read so far. A node without an id (as before version 3), or with a repeated one, gets a fresh one. */
+function readNode(raw: unknown, usedIds: Set<number>): GradeNode {
   if (!isRecord(raw)) throw new InvalidCourseError();
+  const saved = savedId(raw.id);
+  const id = saved !== undefined && !usedIds.has(saved) ? saved : undefined;
+  if (id !== undefined) usedIds.add(id);
   const common = {
+    id,
     name: typeof raw.name === "string" ? raw.name : "",
     // Before version 2, a weight input left empty was saved as null
     weight: nonNegative(raw.weight) ?? 0,
@@ -73,7 +79,7 @@ function readNode(raw: unknown): GradeNode {
   if (Array.isArray(raw.children)) {
     return newGroup({
       ...common,
-      children: raw.children.map(readNode),
+      children: raw.children.map((child) => readNode(child, usedIds)),
       weightMode: readWeightMode(raw.weightMode ?? raw.childrenWeightMode),
       dropCount: Math.floor(nonNegative(raw.dropCount) ?? 0),
       capped: raw.capped === true,
@@ -106,21 +112,37 @@ function readTarget(raw: Record<string, unknown>): number | null {
   return nonNegative(raw[key]);
 }
 
-function readWhatIf(raw: Record<string, unknown>): WhatIfSettings {
+function readWhatIf(raw: Record<string, unknown>, root: GradeNode): WhatIfSettings {
   // Before version 2 this was `whatIfData`, holding copies of the axis items and `envSliderValues`
   const saved = raw.whatIf ?? raw.whatIfData;
   if (!isRecord(saved)) return emptyWhatIf();
-  const axis = (value: unknown, old: unknown) =>
-    typeof value === "string" ? value : isRecord(old) && typeof old.name === "string" ? old.name : null;
 
-  const sliders: Record<string, number> = {};
+  const items = allItems(root);
+  const byId = typeof raw.version === "number" && raw.version >= 3;
+  const ungraded = new Set(ungradedItems(root));
+  /** The items a saved axis or slider refers to: by id, or before version 3 by name, which several items could share. */
+  const itemsFor = (ref: unknown) => items.filter((item) => (byId ? item.id === Number(ref) : item.name === ref));
+
+  const axis = (value: unknown, old: unknown): number | null => {
+    const ref = value ?? (isRecord(old) ? old.name : null);
+    if (typeof ref !== (byId ? "number" : "string")) return null;
+    const matches = itemsFor(ref);
+    return (matches.find((item) => ungraded.has(item)) ?? matches.at(0))?.id ?? null;
+  };
+
+  const sliders: Record<number, number> = {};
   const savedSliders = saved.sliders ?? saved.envSliderValues;
   if (isRecord(savedSliders)) {
-    for (const [name, value] of Object.entries(savedSliders)) {
-      if (typeof value === "number" && Number.isFinite(value)) sliders[name] = value;
+    for (const [ref, value] of Object.entries(savedSliders)) {
+      const score = nonNegative(value);
+      if (score !== null) for (const item of itemsFor(ref)) sliders[item.id] = score;
     }
   }
   return { xAxis: axis(saved.xAxis, saved.unknownX), yAxis: axis(saved.yAxis, saved.unknownY), sliders };
+}
+
+function allItems(node: GradeNode): Item[] {
+  return node.kind === "item" ? [node] : node.children.flatMap(allItems);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

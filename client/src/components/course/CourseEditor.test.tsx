@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LocalCourseStore } from "../../lib/courseStore";
 import { noServer, renderApp } from "../../test/renderApp";
@@ -73,5 +73,43 @@ describe("Course page (offline)", () => {
     await user.keyboard("Übung 1 – #2");
     // The dash isn't allowed, so only that keystroke is dropped
     expect(name).toHaveValue("Übung 1  #2");
+  });
+
+  it("explains a name that's in use, and puts the old one back", async () => {
+    const user = await renderApp("/courses/CS%20101");
+    await screen.findByText("Current grade");
+    const midterm = screen.getAllByRole("textbox", { name: "Name" })[1];
+
+    await user.clear(midterm);
+    await user.type(midterm, "final");
+    expect(midterm).toHaveValue("final");
+    expect(midterm).toBeInvalid();
+    expect(midterm).toHaveAccessibleDescription('"final" is already used in this course.');
+
+    await user.tab();
+    expect(midterm).toHaveValue("Midterm");
+    expect(midterm).toBeValid();
+    expect(midterm).toHaveAccessibleDescription(/The previous name was kept/);
+    // Not a half-typed one, like "fina"
+    expect(screen.getByLabelText("Points earned on Midterm")).toBeInTheDocument();
+  });
+
+  it("allows a name that starts with one in use", async () => {
+    const user = await renderApp("/courses/CS%20101");
+    await screen.findByText("Current grade");
+    const midterm = screen.getAllByRole("textbox", { name: "Name" })[1];
+    await user.clear(midterm);
+    await user.type(midterm, "Final 2");
+    await user.tab();
+    expect(midterm).toHaveValue("Final 2");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps an item's What-if score when it's renamed", async () => {
+    const user = await renderApp("/courses/CS%20101");
+    // Homework and Midterm are on the axes, so Final has a slider
+    fireEvent.change(await screen.findByRole("slider", { name: /Final/ }), { target: { value: "65" } });
+    await user.type(screen.getAllByRole("textbox", { name: "Name" })[2], " exam");
+    expect(screen.getByRole("slider", { name: /Final exam/ })).toHaveValue("65");
   });
 });

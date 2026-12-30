@@ -2,12 +2,11 @@
  * A course as it's saved: in localStorage, in MongoDB, and in export files.
  * Used by both the client and the server, so the two always agree on the format and its limits.
  *
- * The client works with the same shapes plus an `id` on every node (client/src/types.ts),
- * and converts between the two in client/src/lib/courseFormat.ts.
+ * The client reads and writes it in client/src/lib/courseFormat.ts, which also converts older formats.
  */
 
-/** Bump when the saved shape changes, and teach the client's normalizeCourse to read the old one. */
-export const FORMAT_VERSION = 2;
+/** Bump when the saved shape changes, and update the client's normalizeCourse to read the old one. */
+export const FORMAT_VERSION = 3;
 
 /** The deepest a node may sit (the root's children are at depth 0). */
 export const MAX_DEPTH = 3;
@@ -25,6 +24,9 @@ export const DEFAULT_TARGET = 90;
 export type WeightMode = "equal" | "custom" | "points";
 
 interface StoredNodeBase {
+  /** A positive whole number, unique within the course. It stays the same when the node is renamed, moved or saved. */
+  id: number;
+  /** Which names may repeat is explained in names.ts. */
   name: string;
   /** Relative to the node's siblings. 0 means it doesn't count. */
   weight: number;
@@ -54,12 +56,12 @@ export interface StoredGroup extends StoredNodeBase {
 
 export type StoredNode = StoredItem | StoredGroup;
 
-/** What the What-if chart was showing, so it comes back the same way. Items are referred to by name. */
+/** What the What-if chart was showing, so it comes back the same way. Items are referred to by id. */
 export interface WhatIfSettings {
-  xAxis: string | null;
-  yAxis: string | null;
-  /** Assumed score (in %) for each other ungraded item. */
-  sliders: Record<string, number>;
+  xAxis: number | null;
+  yAxis: number | null;
+  /** Assumed score (in %) for each other ungraded item, by item id. */
+  sliders: Record<number, number>;
 }
 
 export interface StoredCourse {
@@ -79,19 +81,28 @@ export function emptyWhatIf(): WhatIfSettings {
 
 /** A new course: Homework 50%, Midterm 25%, Final 25%, aiming for 90%. */
 export function templateCourse(title: string): StoredCourse {
-  const item = (name: string, weight: number): StoredItem => ({ kind: "item", name, weight, isBonus: false, earned: null, possible: 100 });
+  const item = (id: number, name: string, weight: number): StoredItem => ({
+    kind: "item",
+    id,
+    name,
+    weight,
+    isBonus: false,
+    earned: null,
+    possible: 100,
+  });
   return {
     version: FORMAT_VERSION,
     title,
     root: {
       kind: "group",
+      id: 1,
       name: "Root",
       weight: 100,
       isBonus: false,
       weightMode: "custom",
       dropCount: 0,
       capped: false,
-      children: [item("Homework", 50), item("Midterm", 25), item("Final", 25)],
+      children: [item(2, "Homework", 50), item(3, "Midterm", 25), item(4, "Final", 25)],
     },
     target: DEFAULT_TARGET,
     whatIf: emptyWhatIf(),

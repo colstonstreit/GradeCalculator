@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { passwordProblem, readCredentials, usernameProblem } from "./validation";
 import { courseBodyProblem, titleProblem } from "../common/validateCourse";
-import { templateCourse, type StoredItem } from "../common/course";
+import { MAX_NAME_LENGTH, templateCourse, type StoredItem } from "../common/course";
+import { freeName } from "../common/names";
 
 describe("readCredentials", () => {
   it("accepts two strings", () => {
@@ -43,8 +44,10 @@ describe("titleProblem", () => {
 });
 
 describe("courseBodyProblem", () => {
+  let lastId = 0;
   const item = (name: string, earned: number | null = null): StoredItem => ({
     kind: "item",
+    id: ++lastId,
     name,
     weight: 1,
     isBonus: false,
@@ -54,6 +57,7 @@ describe("courseBodyProblem", () => {
   // Children are `unknown` so tests can put invalid nodes inside
   const group = (name: string, children: unknown[]) => ({
     kind: "group",
+    id: ++lastId,
     name,
     weight: 1,
     isBonus: false,
@@ -84,6 +88,38 @@ describe("courseBodyProblem", () => {
     expect(courseBodyProblem(withRoot(item("Root")))).not.toBeNull();
   });
 
+  it("needs a different whole-number id on every node", () => {
+    const withIds = (...ids: unknown[]) =>
+      withRoot(
+        group(
+          "Root",
+          ids.map((id, i) => ({ ...item(`HW ${i}`), id }))
+        )
+      );
+    expect(courseBodyProblem(withIds(1001, 1002))).toBeNull();
+    for (const bad of [undefined, "1", 0, -1, 1.5]) expect(courseBodyProblem(withIds(bad))).toBe("Invalid course data.");
+    expect(courseBodyProblem(withIds(1001, 1001))).toBe("Invalid course data.");
+  });
+
+  it("rejects a name used twice anywhere, whether by items or categories", () => {
+    const twice = 'The name "Quiz 1" is used more than once.';
+    expect(courseBodyProblem(withRoot(group("Root", [group("A", [item("Quiz 1")]), group("B", [item("Quiz 1")])])))).toBe(twice);
+    expect(courseBodyProblem(withRoot(group("Root", [group("Quiz 1", [item("Quiz 1")])])))).toBe(twice);
+    // Case and outer spaces don't make a name different
+    expect(courseBodyProblem(withRoot(group("Root", [item("quiz 1"), item("Quiz 1 ")])))).toBe(twice);
+  });
+
+  it("allows several unnamed nodes, and a node named like the root", () => {
+    expect(courseBodyProblem(withRoot(group("Root", [item(""), item(" "), group("", [item("root")])])))).toBeNull();
+  });
+
+  it("needs What-if settings to refer to items by id", () => {
+    const withWhatIf = (whatIf: unknown) => ({ ...templateCourse("CS 101"), whatIf });
+    expect(courseBodyProblem(withWhatIf({ xAxis: 2, yAxis: null, sliders: { 3: 75 } }))).toBeNull();
+    expect(courseBodyProblem(withWhatIf({ xAxis: "Final", yAxis: null, sliders: {} }))).not.toBeNull();
+    expect(courseBodyProblem(withWhatIf({ xAxis: null, yAxis: null, sliders: { Final: 75 } }))).not.toBeNull();
+  });
+
   it("rejects too many nodes", () => {
     expect(
       courseBodyProblem(
@@ -102,7 +138,22 @@ describe("courseBodyProblem", () => {
       "Unsupported course format."
     );
     expect(courseBodyProblem({ ...templateCourse("CS 101"), target: -5 })).not.toBeNull();
-    expect(courseBodyProblem({ ...templateCourse("CS 101"), whatIf: { xAxis: 3, yAxis: null, sliders: {} } })).not.toBeNull();
+    expect(courseBodyProblem({ ...templateCourse("CS 101"), whatIf: { xAxis: -3, yAxis: null, sliders: {} } })).not.toBeNull();
     expect(courseBodyProblem({ ...templateCourse(" "), root: group("Root", [item("A")]) })).not.toBeNull();
+  });
+});
+
+describe("freeName", () => {
+  it("adds the first free number to a taken name", () => {
+    expect(freeName("Quiz", new Set())).toBe("Quiz");
+    expect(freeName("Quiz", new Set(["quiz", "quiz (2)"]))).toBe("Quiz (3)");
+    expect(freeName("", new Set([""]))).toBe("");
+  });
+
+  it("shortens a long name to fit the number", () => {
+    const long = "x".repeat(MAX_NAME_LENGTH);
+    const free = freeName(long, new Set([long]));
+    expect(free).toHaveLength(MAX_NAME_LENGTH);
+    expect(free.endsWith("x (2)")).toBe(true);
   });
 });

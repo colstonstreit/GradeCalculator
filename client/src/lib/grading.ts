@@ -1,7 +1,9 @@
 import type { GradeNode, Group, Item } from "../types";
 
-/** Assumed scores (in %) for ungraded items, by item name. Used by the What-if chart and the target calculation. */
-export type Env = Record<string, number>;
+/** Assumed scores (in %) for ungraded items, by item id. Used by the What-if chart and the target calculation. */
+export type Env = ReadonlyMap<number, number>;
+
+const NO_ENV: Env = new Map();
 
 /**
  * A node's score in %, or null if nothing in it is graded.
@@ -10,10 +12,10 @@ export type Env = Record<string, number>;
  * and bonus children add points without adding to the total weight.
  * With `doCap` off, no group in the tree stops at 100%.
  */
-export function calculateScore(node: GradeNode, doCap = true, env: Env = {}): number | null {
+export function calculateScore(node: GradeNode, doCap = true, env: Env = NO_ENV): number | null {
   if (node.kind === "item") {
     if (node.earned !== null) return (node.earned / node.possible) * 100;
-    return Object.hasOwn(env, node.name) ? env[node.name] : null;
+    return env.get(node.id) ?? null;
   }
 
   const dropped = droppedIds(node, doCap, env);
@@ -40,7 +42,7 @@ export function displayScore(node: GradeNode): number | null {
 }
 
 /** The ids of the children a group leaves out of its average: its `dropCount` lowest-scoring graded, non-bonus children. */
-export function droppedIds(group: Group, doCap = true, env: Env = {}): Set<number> {
+export function droppedIds(group: Group, doCap = true, env: Env = NO_ENV): Set<number> {
   if (group.dropCount <= 0) return new Set();
   const scored = group.children
     .filter((child) => !child.isBonus && child.weight > 0)
@@ -84,11 +86,11 @@ export type RequiredAverage =
  */
 export function requiredAverage(root: Group, target: number | null): RequiredAverage | null {
   if (target === null) return null;
-  const names = [...new Set(ungradedItems(root).map((item) => item.name))];
-  if (names.length === 0) return { status: "none-left", count: 0 };
+  const ungraded = ungradedItems(root);
+  if (ungraded.length === 0) return { status: "none-left", count: 0 };
 
-  const count = names.length;
-  const scoreWith = (value: number) => calculateScore(root, true, Object.fromEntries(names.map((name) => [name, value]))) ?? 0;
+  const count = ungraded.length;
+  const scoreWith = (value: number) => calculateScore(root, true, new Map(ungraded.map((item) => [item.id, value]))) ?? 0;
 
   if (scoreWith(0) >= target) return { status: "secured", count };
   if (scoreWith(100) < target) return { status: "unreachable", count };

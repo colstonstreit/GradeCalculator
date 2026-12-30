@@ -16,12 +16,15 @@ import {
   getAt,
   insertAfter,
   moveNode,
+  nameProblem,
+  newItemNames,
   setEarned,
   setFields,
   setGroupFields,
   setPossible,
   setWeightMode,
   toggleBonus,
+  unusedName,
   type Path,
 } from "./gradeTree";
 
@@ -83,6 +86,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, course: { ...course, whatIf: action.whatIf } };
 
     case "rename":
+      // The name fields explain why (see TextInput); this makes sure a repeated name never gets in
+      if (nameProblem(root, action.path, action.name) !== null) return state;
       return withRoot(setFields(root, action.path, { name: action.name }));
     case "setWeight":
       return withRoot(setFields(root, action.path, { weight: action.weight }));
@@ -121,7 +126,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
     case "addCategory": {
       const weight = root.weightMode === "points" ? 100 : root.weightMode === "equal" ? 1 : 10;
-      const group = newGroup({ weight, children: [newItem({ name: "Item 1" })] });
+      const [itemName] = newItemNames(root, "Item", 1);
+      const group = newGroup({ weight, children: [newItem({ name: itemName })] });
       const added = appendChildren(root, [], [group]);
       return { ...withRoot(added.root), selectedPath: added.path, focusId: group.id };
     }
@@ -130,7 +136,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case "addSubcategory": {
       const parent = getAt(root, action.path);
       const mode = parent?.kind === "group" ? parent.weightMode : "custom";
-      const group = newGroup({ name: "New category", weight: mode === "points" ? 100 : 1, children: [newItem({ name: "Item 1" })] });
+      const [itemName] = newItemNames(root, "Item", 1);
+      const group = newGroup({
+        name: unusedName(root, "New category"),
+        weight: mode === "points" ? 100 : 1,
+        children: [newItem({ name: itemName })],
+      });
       const added = appendChildren(root, action.path, [group]);
       return { ...withRoot(added.root), selectedPath: added.path };
     }

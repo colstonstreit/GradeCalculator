@@ -48,7 +48,8 @@ describe("calculateScore", () => {
 
   it("uses env values for ungraded items", () => {
     // Final at 100: (50·90 + 25·80 + 25·100) / 100 = 90
-    expect(calculateScore(load(fx.customWeights), true, { Final: 100 })).toBeCloseTo(90, 6);
+    const root = load(fx.customWeights);
+    expect(calculateScore(root, true, new Map([[root.children[2].id, 100]]))).toBeCloseTo(90, 6);
   });
 });
 
@@ -78,6 +79,12 @@ describe("requiredAverage", () => {
     expect(need?.status).toBe("needed");
     if (need?.status === "needed") expect(need.value).toBeCloseTo(80, 4);
     expect(need?.count).toBe(1);
+  });
+
+  it("counts every ungraded item, even in different categories", () => {
+    const quizzes = (name: string) => ({ name, weight: 50, children: [{ name: "Quiz 1", weight: 1, pointsNum: null }] });
+    const saved = { title: "Quizzes", root: { name: "Root", weight: 100, children: [quizzes("Labs"), quizzes("Lectures")] } };
+    expect(requiredAverage(load(saved), 90)?.count).toBe(2);
   });
 
   it("reports a target that's already secured", () => {

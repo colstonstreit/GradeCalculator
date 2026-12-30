@@ -7,7 +7,7 @@ const { newClient, db } = useTestApp();
 /** A saved course with one graded item, as the client sends it. */
 function course(title: string, earned: number | null = 90): StoredCourse {
   const c = templateCourse(title);
-  c.root.children = [{ kind: "item", name: "HW", weight: 1, isBonus: false, earned, possible: 100 }];
+  c.root.children = [{ kind: "item", id: 2, name: "HW", weight: 1, isBonus: false, earned, possible: 100 }];
   return c;
 }
 
@@ -63,6 +63,15 @@ describe("course routes", () => {
     await agent.put(path("CS 101")).send(course("   ")).expect(400);
     // Nothing was stored
     expect((await agent.get(path("CS 101"))).body.root.children).toHaveLength(3);
+  });
+
+  it("refuse a course that uses a name twice", async () => {
+    const agent = await registered(newClient().agent);
+    await agent.post("/api/courses").send({ title: "CS 101" }).expect(201);
+    const repeated = course("CS 101");
+    repeated.root.children.push({ ...repeated.root.children[0], id: 3 });
+    const { body } = await agent.put(path("CS 101")).send(repeated).expect(400);
+    expect(body).toBe('The name "HW" is used more than once.');
   });
 
   it("store a saved title trimmed", async () => {

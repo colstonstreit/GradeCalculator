@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { Group, WhatIfSettings } from "../../types";
-import { calculateScore, floor, round, ungradedItems, type Env } from "../../lib/grading";
+import { calculateScore, floor, round, ungradedItems } from "../../lib/grading";
 import { ResetIcon, SwapIcon } from "../Icons";
 import styles from "./WhatIf.module.css";
 
@@ -345,40 +345,40 @@ interface WhatIfProps {
 }
 
 export function WhatIf({ root, target, settings, onSettingsChange }: WhatIfProps) {
-  const names = useMemo(() => [...new Set(ungradedItems(root).map((item) => item.name))], [root]);
-  const possibleOf = (name: string) => ungradedItems(root).find((item) => item.name === name)?.possible ?? 100;
+  const items = useMemo(() => ungradedItems(root), [root]);
+  const nameOf = (id: number | null) => items.find((item) => item.id === id)?.name;
 
   // Use the saved axes while those items are still ungraded, and fill any gap with the first other ungraded item
-  const xAxis =
-    settings.xAxis !== null && names.includes(settings.xAxis) ? settings.xAxis : (names.find((n) => n !== settings.yAxis) ?? null);
+  const isUngraded = (id: number | null) => items.some((item) => item.id === id);
+  const xAxis = isUngraded(settings.xAxis) ? settings.xAxis : (items.find((item) => item.id !== settings.yAxis)?.id ?? null);
   const yAxis =
-    settings.yAxis !== null && names.includes(settings.yAxis) && settings.yAxis !== xAxis
-      ? settings.yAxis
-      : (names.find((n) => n !== xAxis) ?? null);
-  const others = names.filter((n) => n !== xAxis && n !== yAxis);
-  const sliderValue = useCallback((name: string) => settings.sliders[name] ?? DEFAULT_SLIDER, [settings.sliders]);
+    isUngraded(settings.yAxis) && settings.yAxis !== xAxis ? settings.yAxis : (items.find((item) => item.id !== xAxis)?.id ?? null);
+  const others = items.filter((item) => item.id !== xAxis && item.id !== yAxis);
+  const sliderValue = useCallback((id: number) => settings.sliders[id] ?? DEFAULT_SLIDER, [settings.sliders]);
 
   const computeScore = useCallback(
     (x: number, y: number) => {
-      const env: Env = Object.fromEntries(names.map((name) => [name, sliderValue(name)]));
-      if (xAxis !== null) env[xAxis] = x;
-      if (yAxis !== null) env[yAxis] = y;
+      const env = new Map(items.map((item) => [item.id, sliderValue(item.id)]));
+      if (xAxis !== null) env.set(xAxis, x);
+      if (yAxis !== null) env.set(yAxis, y);
       return calculateScore(root, true, env);
     },
-    [names, sliderValue, xAxis, yAxis, root]
+    [items, sliderValue, xAxis, yAxis, root]
   );
 
-  function setSlider(name: string, value: number) {
+  function setSlider(id: number, value: number) {
     // Keep only items that are still ungraded, so old values don't pile up in the saved course
-    const sliders = Object.fromEntries(others.filter((n) => n in settings.sliders).map((n) => [n, settings.sliders[n]]));
-    onSettingsChange({ ...settings, sliders: { ...sliders, [name]: value } });
+    const sliders = Object.fromEntries(
+      others.filter((item) => item.id in settings.sliders).map((item) => [item.id, settings.sliders[item.id]])
+    );
+    onSettingsChange({ ...settings, sliders: { ...sliders, [id]: value } });
   }
 
   return (
     <section className={`card ${styles.section}`} aria-labelledby="whatIfTitle">
       <div className={styles.chartCol}>
         <h2 id="whatIfTitle">What if?</h2>
-        {names.length === 0 ? (
+        {items.length === 0 ? (
           <p className={styles.sub}>Every item is graded, so there's nothing left to try out.</p>
         ) : (
           <>
@@ -395,12 +395,12 @@ export function WhatIf({ root, target, settings, onSettingsChange }: WhatIfProps
               <span className={styles.desktopHint}>Drag to pan, scroll to zoom.</span>
               <span className={styles.mobileHint}>Drag to explore, pinch to zoom.</span>
             </p>
-            <ScoreChart computeScore={computeScore} target={target} xName={xAxis ?? undefined} yName={yAxis ?? undefined} />
+            <ScoreChart computeScore={computeScore} target={target} xName={nameOf(xAxis)} yName={nameOf(yAxis)} />
           </>
         )}
       </div>
 
-      {names.length > 0 && (
+      {items.length > 0 && (
         <div className={styles.controls}>
           <div className={styles.axes}>
             <label>
@@ -408,16 +408,16 @@ export function WhatIf({ root, target, settings, onSettingsChange }: WhatIfProps
               <select
                 className="input"
                 value={xAxis ?? ""}
-                onChange={(e) => onSettingsChange({ ...settings, xAxis: e.target.value, yAxis })}
+                onChange={(e) => onSettingsChange({ ...settings, xAxis: Number(e.target.value), yAxis })}
               >
                 <option disabled value="">
                   None
                 </option>
-                {names
-                  .filter((n) => n !== yAxis)
-                  .map((n) => (
-                    <option key={n} value={n}>
-                      {n}
+                {items
+                  .filter((item) => item.id !== yAxis)
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
                     </option>
                   ))}
               </select>
@@ -435,16 +435,16 @@ export function WhatIf({ root, target, settings, onSettingsChange }: WhatIfProps
               <select
                 className="input"
                 value={yAxis ?? ""}
-                onChange={(e) => onSettingsChange({ ...settings, xAxis, yAxis: e.target.value })}
+                onChange={(e) => onSettingsChange({ ...settings, xAxis, yAxis: Number(e.target.value) })}
               >
                 <option disabled value="">
                   None
                 </option>
-                {names
-                  .filter((n) => n !== xAxis)
-                  .map((n) => (
-                    <option key={n} value={n}>
-                      {n}
+                {items
+                  .filter((item) => item.id !== xAxis)
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
                     </option>
                   ))}
               </select>
@@ -454,11 +454,10 @@ export function WhatIf({ root, target, settings, onSettingsChange }: WhatIfProps
           {others.length > 0 && (
             <div className={styles.sliders}>
               <div className={styles.slidersTitle}>Other ungraded items</div>
-              {others.map((name) => {
-                const possible = possibleOf(name);
-                const pct = sliderValue(name);
+              {others.map(({ id, name, possible }) => {
+                const pct = sliderValue(id);
                 return (
-                  <label key={name} className={styles.slider}>
+                  <label key={id} className={styles.slider}>
                     <span>{name}</span>
                     <span className={styles.sliderRow}>
                       <input
@@ -467,7 +466,7 @@ export function WhatIf({ root, target, settings, onSettingsChange }: WhatIfProps
                         max={possible}
                         step={possible >= 20 ? 1 : 0.5}
                         value={Math.min(possible, (pct / 100) * possible)}
-                        onChange={(e) => setSlider(name, (parseFloat(e.target.value) / possible) * 100)}
+                        onChange={(e) => setSlider(id, (parseFloat(e.target.value) / possible) * 100)}
                       />
                       <b className="mono">
                         {round((pct / 100) * possible)}/{possible}

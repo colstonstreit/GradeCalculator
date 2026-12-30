@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import type { Group, WeightMode } from "../../types";
 import { MAX_DEPTH } from "../../../../common/course";
 import type { EditorDispatch } from "../../lib/courseEditor";
-import { deleteProblem, getAt, getGroupAt, isWeightLocked, modeOf, type Path } from "../../lib/gradeTree";
+import { deleteProblem, getAt, getGroupAt, isWeightLocked, modeOf, nameProblem, newItemNames, type Path } from "../../lib/gradeTree";
 import { NumberInput, TextInput, nameRegex } from "../Inputs";
 import { ArrowDownIcon, ArrowUpIcon, TrashIcon } from "../Icons";
 import styles from "./SettingsPanel.module.css";
@@ -22,9 +22,18 @@ const MODE_OPTIONS: { value: WeightMode; label: string }[] = [
   { value: "points", label: "By points" },
 ];
 
+/** New items' names for the preview: the first and last if they're numbered in a row, or all of them if some are skipped. */
+function describeNames(names: string[]): string {
+  const quoted = names.map((name) => `“${name}”`);
+  const numberOf = (name: string) => Number(name.slice(name.lastIndexOf(" ") + 1));
+  const inARow = numberOf(names[names.length - 1]) - numberOf(names[0]) === names.length - 1;
+  return inARow && names.length > 1 ? `${quoted[0]} … ${quoted[quoted.length - 1]}` : quoted.join(", ");
+}
+
 export function SettingsPanel({ root, path, dispatch, sheetOpen, onCloseSheet }: SettingsPanelProps) {
   const node = getAt(root, path);
   const deleteReasonId = useId();
+  const nameId = useId();
   // The "Add items" form belongs to one row: selecting another closes it
   const pathKey = path.join(".");
   const [addFormFor, setAddFormFor] = useState<string | null>(null);
@@ -56,12 +65,13 @@ export function SettingsPanel({ root, path, dispatch, sheetOpen, onCloseSheet }:
 
   const crumbs = path.slice(0, -1).map((_, i) => getAt(root, path.slice(0, i + 1))?.name || "Untitled");
 
+  const count = Number(addCount);
+  /** The names the "Add items" form would give, or none while its count isn't from 1 to 50. */
+  const newNames = addOpen && count >= 1 && count <= 50 ? newItemNames(root, addPrefix.trim() || "Item", count, childCount + 1) : [];
+
   function addNamedItems() {
-    const count = Math.floor(Number(addCount));
-    if (!count || count < 1 || count > 50) return;
-    const prefix = addPrefix.trim() || "Item";
-    const names = Array.from({ length: count }, (_, i) => `${prefix} ${childCount + 1 + i}`);
-    dispatch({ type: "addItems", path, names });
+    if (newNames.length === 0) return;
+    dispatch({ type: "addItems", path, names: newNames });
     setAddFormFor(null);
     setAddPrefix("");
   }
@@ -95,15 +105,19 @@ export function SettingsPanel({ root, path, dispatch, sheetOpen, onCloseSheet }:
         </div>
 
         {!isRoot && (
-          <label className={styles.stack}>
-            Name
+          <div className={styles.stack}>
+            <label htmlFor={nameId}>Name</label>
             <TextInput
+              // Start over for each row, so one row's message never shows on another
+              key={node.id}
+              id={nameId}
               className={`input ${styles.nameInput}`}
               regex={nameRegex}
+              problem={(name) => nameProblem(root, path, name)}
               value={node.name}
               onChange={(name) => dispatch({ type: "rename", path, name })}
             />
-          </label>
+          </div>
         )}
 
         {!isRoot && (
@@ -209,13 +223,12 @@ export function SettingsPanel({ root, path, dispatch, sheetOpen, onCloseSheet }:
                     placeholder="e.g. Quiz"
                     value={addPrefix}
                     maxLength={30}
-                    onChange={(e) => setAddPrefix(e.target.value)}
+                    onChange={(e) => nameRegex.test(e.target.value) && setAddPrefix(e.target.value)}
                   />
                 </label>
                 <p className={styles.preview}>
-                  Adds “{addPrefix.trim() || "Item"} {childCount + 1}”
-                  {Number(addCount) > 1 ? ` … “${addPrefix.trim() || "Item"} ${childCount + Number(addCount)}”` : ""}
-                  {isLeaf ? ` inside ${title}, turning it into a category.` : ""}
+                  {newNames.length === 0 ? "Enter how many to add, from 1 to 50." : `Adds ${describeNames(newNames)}`}
+                  {isLeaf && newNames.length > 0 ? ` inside ${title}, turning it into a category.` : ""}
                 </p>
                 <div className={styles.row2}>
                   <button type="button" className="btn" onClick={() => setAddFormFor(null)}>

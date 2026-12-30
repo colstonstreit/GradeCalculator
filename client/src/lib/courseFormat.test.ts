@@ -1,20 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Course, GradeNode } from "../types";
 import { exportFileName, newCourse, normalizeCourse, serializeCourse } from "./courseFormat";
 import { templateCourse } from "../../../common/course";
 import * as fx from "./testFixtures";
-
-/** A node tree with the ids taken out, for comparing two loads of the same course. */
-function withoutIds(node: GradeNode): unknown {
-  if (node.kind === "item") {
-    const { id: _id, ...rest } = node;
-    return rest;
-  }
-  const { id: _id, children, ...rest } = node;
-  return { ...rest, children: children.map(withoutIds) };
-}
-
-const comparable = (course: Course) => ({ ...course, root: withoutIds(course.root) });
 
 describe("normalizeCourse (old format)", () => {
   it("converts items and groups", () => {
@@ -44,12 +31,14 @@ describe("normalizeCourse (old format)", () => {
     expect(normalizeCourse(template).target).toBe(90);
   });
 
-  it("keeps only the names of the old What-if axes", () => {
+  it("finds the items the old What-if settings named", () => {
     const saved = {
       ...fx.customWeights,
-      whatIfData: { unknownX: { name: "Final", weight: 25, pointsNum: null }, unknownY: null, envSliderValues: { Quiz: 75 } },
+      whatIfData: { unknownX: { name: "Final", weight: 25, pointsNum: null }, unknownY: null, envSliderValues: { Midterm: 75, Gone: 50 } },
     };
-    expect(normalizeCourse(saved).whatIf).toEqual({ xAxis: "Final", yAxis: null, sliders: { Quiz: 75 } });
+    const { root, whatIf } = normalizeCourse(saved);
+    const [, midterm, final] = root.children;
+    expect(whatIf).toEqual({ xAxis: final.id, yAxis: null, sliders: { [midterm.id]: 75 } });
   });
 
   it("gives every node a unique id", () => {
@@ -65,6 +54,69 @@ describe("normalizeCourse (old format)", () => {
   });
 });
 
+describe("normalizeCourse: version 2", () => {
+  const item = (name: string, earned: number | null = null) => ({ kind: "item", name, weight: 1, isBonus: false, earned, possible: 100 });
+  const group = (name: string, ...children: unknown[]) => ({
+    kind: "group",
+    name,
+    weight: 1,
+    isBonus: false,
+    weightMode: "custom",
+    children,
+  });
+  const v2 = (whatIf: unknown, ...children: unknown[]) => ({
+    version: 2,
+    title: "Old",
+    root: group("Root", ...children),
+    target: 90,
+    whatIf,
+  });
+
+  it("numbers repeated names, skipping numbers used further on", () => {
+    const { root } = normalizeCourse(v2(undefined, item("Quiz"), group("quiz", item("Quiz")), item("Quiz (2)"), item(""), item("")));
+    expect(root.children.map((c) => c.name)).toEqual(["Quiz", "quiz (3)", "Quiz (2)", "", ""]);
+    expect(root.children[1]).toMatchObject({ children: [{ name: "Quiz (4)" }] });
+  });
+
+  it("gives a shared name's What-if values to each item that had it", () => {
+    const saved = v2({ xAxis: "Quiz", yAxis: null, sliders: { Quiz: 70 } }, item("Quiz", 100), item("Quiz"), item("Quiz"));
+    const { root, whatIf } = normalizeCourse(saved);
+    const [graded, second, third] = root.children.map((c) => c.id);
+    // The axis goes to the first one still ungraded
+    expect(whatIf).toEqual({ xAxis: second, yAxis: null, sliders: { [graded]: 70, [second]: 70, [third]: 70 } });
+  });
+});
+
+describe("normalizeCourse: ids", () => {
+  const withIds = (...ids: unknown[]) => {
+    const saved = newCourse("CS 101");
+    return {
+      ...serializeCourse(saved),
+      root: { ...saved.root, id: 900_001, children: ids.map((id, i) => ({ ...saved.root.children[0], name: `HW ${i}`, id })) },
+    };
+  };
+
+  it("keeps saved ids and never reuses them for new ones", () => {
+    // The missing id is filled in while a higher one is still to come
+    const ids = normalizeCourse(withIds(undefined, 900_002, 900_003)).root.children.map((c) => c.id);
+    expect(ids.slice(1)).toEqual([900_002, 900_003]);
+    expect(ids[0]).toBeGreaterThan(900_003);
+  });
+
+  it("replaces repeated and invalid ids", () => {
+    const ids = normalizeCourse(withIds(5, 5, "6", -1, 1.5, Number.MAX_SAFE_INTEGER)).root.children.map((c) => c.id);
+    expect(ids[0]).toBe(5);
+    expect(new Set(ids).size).toBe(6);
+    expect(ids.every((id) => Number.isSafeInteger(id) && id > 0)).toBe(true);
+    expect(ids).not.toContain(Number.MAX_SAFE_INTEGER);
+  });
+
+  it("drops What-if settings for items that are gone", () => {
+    const saved = { ...withIds(5, 6), whatIf: { xAxis: 5, yAxis: 77, sliders: { 6: 60, 77: 50 } } };
+    expect(normalizeCourse(saved).whatIf).toEqual({ xAxis: 5, yAxis: null, sliders: { 6: 60 } });
+  });
+});
+
 describe("newCourse", () => {
   it("is the common template, the same one the server creates", () => {
     expect(serializeCourse(newCourse("CS 101"))).toEqual(templateCourse("CS 101"));
@@ -76,13 +128,9 @@ describe("serializeCourse", () => {
     for (const saved of Object.values(fx).filter((v) => typeof v === "object")) {
       const course = normalizeCourse(saved);
       const stored = JSON.parse(JSON.stringify(serializeCourse(course)));
-      expect(stored.version).toBe(2);
-      expect(comparable(normalizeCourse(stored))).toEqual(comparable(course));
+      expect(stored.version).toBe(3);
+      expect(normalizeCourse(stored)).toEqual(course);
     }
-  });
-
-  it("leaves ids out", () => {
-    expect(JSON.stringify(serializeCourse(normalizeCourse(fx.nested)))).not.toContain('"id"');
   });
 });
 

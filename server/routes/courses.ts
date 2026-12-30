@@ -63,7 +63,7 @@ courseRouter.post("/", async (req, res) => {
   res.status(201).json("Course created.");
 });
 
-// Get one course. Courses saved before version 2 still have the old fields; the client converts them.
+// Get one course. Courses saved in an older format are sent as they are; the client converts them.
 courseRouter.get("/:title", async (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
@@ -92,7 +92,7 @@ courseRouter.put("/:title", async (req, res) => {
   // Stored trimmed, as new courses are (validation only checks the trimmed title)
   const title: string = req.body.title.trim();
 
-  // Saving always writes the version 2 format, so the old field goes
+  // Saving always writes the current format, so the old field goes
   let matchedCount: number;
   try {
     ({ matchedCount } = await courses().updateOne(

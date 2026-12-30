@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { GradeNode } from "../types";
 import { calculateScore, ungradedItems } from "./grading";
-import { deleteNode, deleteProblem, getAt, moveNode, setPossible, setWeightMode, toggleBonus } from "./gradeTree";
+import {
+  deleteNode,
+  deleteProblem,
+  getAt,
+  moveNode,
+  nameProblem,
+  newItemNames,
+  setPossible,
+  setWeightMode,
+  toggleBonus,
+} from "./gradeTree";
 import * as fx from "./testFixtures";
 import { load } from "./testFixtures";
 
@@ -72,5 +82,29 @@ describe("setPossible", () => {
     const root = setPossible(load(fx.pointBased), [1], 50);
     expect(getAt(root, [1])?.weight).toBe(50);
     expect(calculateScore(root)).toBeCloseTo(65, 6); // (9 + 30) / (10 + 50)
+  });
+});
+
+describe("nameProblem", () => {
+  const root = load(fx.nested); // Homework (HW 1, HW 2) and Exam
+
+  it("refuses a name used anywhere else in the course, by an item or a category", () => {
+    expect(nameProblem(root, [0, 0], "HW 2")).toBe('"HW 2" is already used in this course.');
+    expect(nameProblem(root, [0, 0], " exam ")).toBe('"exam" is already used in this course.');
+    expect(nameProblem(root, [1], "Homework")).not.toBeNull();
+    expect(nameProblem(root, [0], "HW 1")).not.toBeNull();
+  });
+
+  it("allows a node's own name, a new one, and blank", () => {
+    expect(nameProblem(root, [0, 0], "hw 1")).toBeNull();
+    expect(nameProblem(root, [0, 0], "HW 10")).toBeNull();
+    expect(nameProblem(load({ ...fx.nested, root: { ...fx.nested.root, children: [{ name: "" }, { name: "A" }] } }), [1], "")).toBeNull();
+  });
+});
+
+describe("newItemNames", () => {
+  it("skips names in use", () => {
+    expect(newItemNames(load(fx.nested), "hw", 2)).toEqual(["hw 3", "hw 4"]);
+    expect(newItemNames(load(fx.nested), "Quiz", 2, 3)).toEqual(["Quiz 3", "Quiz 4"]);
   });
 });

@@ -3,6 +3,7 @@
  * so the results can go straight into React state.
  */
 import type { GradeNode, Group, Item, WeightMode } from "../types";
+import { freeName, nameKey } from "../../../common/names";
 import { groupToItem, itemToGroup, newItem } from "./nodes";
 
 /** A node's location: the child indexes to follow from the root. The root itself is []. */
@@ -84,6 +85,62 @@ export function setPossible(root: Group, path: Path, possible: number): Group {
   );
 }
 
+// ---- Names (the rule is explained in common/names.ts) ----
+
+/** The name keys in use inside `group`, leaving out blank ones and the node with id `exceptId`. */
+function nameKeys(group: Group, exceptId?: number): Set<string> {
+  const keys = new Set<string>();
+  function walk(node: GradeNode) {
+    if (node.id !== exceptId && nameKey(node.name)) keys.add(nameKey(node.name));
+    if (node.kind === "group") node.children.forEach(walk);
+  }
+  group.children.forEach(walk);
+  return keys;
+}
+
+/** Why the node at `path` can't be called `name`, or null if it can. */
+export function nameProblem(root: Group, path: Path, name: string): string | null {
+  const node = getAt(root, path);
+  if (!node || path.length === 0) return null;
+  return nameKeys(root, node.id).has(nameKey(name)) ? `"${name.trim()}" is already used in this course.` : null;
+}
+
+/** `count` unused names for new items: "Quiz 1", "Quiz 2" and so on, numbered from `start` and skipping any in use. */
+export function newItemNames(root: Group, prefix: string, count: number, start = 1): string[] {
+  const taken = nameKeys(root);
+  const names: string[] = [];
+  for (let n = start; names.length < count; n++) {
+    const name = `${prefix} ${n}`;
+    if (!taken.has(nameKey(name))) names.push(name);
+  }
+  return names;
+}
+
+/** `name`, with a number if it's in use. */
+export function unusedName(root: Group, name: string): string {
+  return freeName(name, nameKeys(root));
+}
+
+/** A copy of a loaded tree with repeated names numbered. The first of each, from the top of the table, keeps its name. */
+export function withUniqueNames(root: Group): Group {
+  // Starts with every original name, so a new number never clashes with a name further on
+  const taken = nameKeys(root);
+  const seen = new Set<string>();
+
+  function fix<T extends GradeNode>(node: T): T {
+    const name = seen.has(nameKey(node.name)) ? freeName(node.name, taken) : node.name;
+    seen.add(nameKey(name));
+    taken.add(nameKey(name));
+    return { ...node, name };
+  }
+  function fixChildren(group: Group): Group {
+    return { ...group, children: group.children.map((child) => (child.kind === "group" ? fixChildren(fix(child)) : fix(child))) };
+  }
+  return fixChildren(root);
+}
+
+// ---- Adding, moving and deleting ----
+
 /** Why the node at `path` can't be deleted, or null if it can. */
 export function deleteProblem(root: Group, path: Path): string | null {
   if (path.length === 0) return "The course itself can't be deleted here.";
@@ -144,7 +201,7 @@ export function appendChildren(root: Group, path: Path, additions: GradeNode[]):
   return { root: updateAt(root, path, () => updated), path: [...path, existing.length] };
 }
 
-/** Adds new items with the given names to the end of a group (or turns an item into a group holding them). */
+/** Adds new items with the given names (see `newItemNames`) to the end of a group (or turns an item into a group holding them). */
 export function addItems(root: Group, path: Path, names: string[]): { root: Group; path: Path } {
   const node = getAt(root, path);
   const mode = node?.kind === "group" ? node.weightMode : "custom";
