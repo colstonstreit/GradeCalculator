@@ -1,11 +1,11 @@
 import { useState, useEffect, type ReactNode } from "react";
-import useLoginStatus from "../hooks/useLoginStatus";
-import useSession from "../hooks/useSession";
+import { useLoginStatus } from "../hooks/useLoginStatus";
+import { useSession } from "../context/SessionContext";
 import { CredentialFields, useCredentialsForm } from "./CredentialsForm";
-import Dialog from "./Dialog";
+import { Dialog } from "./Dialog";
 
 /** Wraps pages that save online: if the session expires, asks the user to log in again in place. */
-export default function AuthenticatedPage({ children }: { children?: ReactNode }) {
+export function SessionGuard({ children }: { children?: ReactNode }) {
   const { loggedIn: startedLoggedIn, logIn } = useSession();
   const loggedIn = useLoginStatus(startedLoggedIn);
   const [justLoggedIn, setJustLoggedIn] = useState(false);

@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Course as CourseData } from "../types";
 import { errorMessage } from "../lib/api";
-import useCourses from "../hooks/useCourses";
-import AuthenticatedPage from "../components/AuthenticatedPage";
-import CourseEditor from "../components/course/CourseEditor";
+import { useCourses } from "../context/CoursesContext";
+import { SessionGuard } from "../components/SessionGuard";
+import { CourseEditor } from "../components/course/CourseEditor";
 import { useToast } from "../components/Toast";
 
 /** Course page: loads the course, then hands it to the editor. Mounted once per course (keyed by title in App). */
-export default function Course({ title }: { title: string }) {
+export function Course({ title }: { title: string }) {
   const { store } = useCourses();
   const toast = useToast();
   const navigate = useNavigate();
@@ -24,5 +24,5 @@ export default function Course({ title }: { title: string }) {
       });
   }, [title, store, navigate, toast]);
 
-  return <AuthenticatedPage>{course && <CourseEditor initialCourse={course} />}</AuthenticatedPage>;
+  return <SessionGuard>{course && <CourseEditor initialCourse={course} />}</SessionGuard>;
 }

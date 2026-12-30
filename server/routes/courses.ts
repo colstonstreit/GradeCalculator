@@ -1,11 +1,19 @@
 import express, { type Request, type Response } from "express";
-import dbo, { isDuplicateKeyError } from "../db/conn";
+import { getDb, isDuplicateKeyError } from "../db/conn";
 import type { AuthUser } from "../sessions";
-import { templateCourse } from "../../common/course";
+import { templateCourse, type StoredCourse } from "../../common/course";
 import { courseBodyProblem, titleProblem } from "../../common/validateCourse";
 
 const courseRouter = express.Router();
-const courses = () => dbo.getDb().collection("Courses");
+/** A course in the database: the saved course plus its owner. */
+interface CourseDoc extends StoredCourse {
+  /** The owner's user _id, as a string (see AuthUser). */
+  userID: string;
+  /** From the version 1 format; removed the next time the course is saved. */
+  desiredScore?: number;
+}
+
+const courses = () => getDb().collection<CourseDoc>("Courses");
 
 /**
  * Run once at startup: makes titles unique per user, even when two requests save the same title at once,

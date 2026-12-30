@@ -2,7 +2,7 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach } from "vitest";
 import { createApp } from "../app";
-import dbo from "../db/conn";
+import { connectToServer, disconnect, getDb } from "../db/conn";
 import { setUpCollections } from "../db/setup";
 
 /**
@@ -15,23 +15,23 @@ export function useTestApp() {
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
-    await dbo.connectToServer(mongo.getUri());
+    await connectToServer(mongo.getUri());
     await setUpCollections();
   }, 120_000); // the first run may download MongoDB
 
   beforeEach(async () => {
-    const db = dbo.getDb();
+    const db = getDb();
     for (const name of ["Users", "Courses", "Sessions"]) await db.collection(name).deleteMany({});
   });
 
   afterAll(async () => {
-    await dbo.disconnect();
+    await disconnect();
     await mongo?.stop();
   });
 
   return {
     newClient: (app = createApp({ logRequests: false })) => ({ app, agent: request.agent(app) }),
-    db: () => dbo.getDb(),
+    db: () => getDb(),
   };
 }
 

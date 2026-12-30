@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { serverMessageOr } from "../lib/api";
-import type { Credentials } from "../hooks/useSession";
+import type { Credentials } from "../context/SessionContext";
 
 /**
  * The username and password fields shared by the login page, the register page and the "session expired"

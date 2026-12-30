@@ -28,9 +28,8 @@ export function createApp({ logRequests = true }: AppOptions = {}): Express {
   const trustProxy = process.env.TRUST_PROXY;
   if (trustProxy) app.set("trust proxy", /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
 
-  // Allow sending JSON, reading request body
+  // Read JSON request bodies (the API takes no other kind)
   app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
 
   // Read Cookies
   app.use(cookieParser());
@@ -82,7 +81,7 @@ export function createApp({ logRequests = true }: AppOptions = {}): Express {
 
   // Default to React App for other routing
   app.use(express.static(CLIENT_BUILD_DIR));
-  app.get("/{*splat}", (req, res) => res.sendFile(path.join(CLIENT_BUILD_DIR, "index.html")));
+  app.get("/{*splat}", (_req, res) => res.sendFile(path.join(CLIENT_BUILD_DIR, "index.html")));
 
   return app;
 }

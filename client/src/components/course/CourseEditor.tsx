@@ -1,30 +1,30 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useReducer, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Course } from "../../types";
 import { MAX_DEPTH, MAX_TITLE_LENGTH } from "../../../../common/course";
 import { errorMessage } from "../../lib/api";
 import { editorReducer, initEditor } from "../../lib/courseEditor";
-import { serializeCourse } from "../../lib/courseFormat";
-import { calculateScore, displayScore, floor, gradedItems, requiredAverage, ungradedItems } from "../../lib/scoreUtil";
-import { getAt, withoutScores, type Path } from "../../lib/treeUtil";
-import useCourses from "../../hooks/useCourses";
-import useAutosave from "../../hooks/useAutosave";
-import useDismiss from "../../hooks/useDismiss";
-import Dialog from "../Dialog";
+import { exportFileName, serializeCourse } from "../../lib/courseFormat";
+import { calculateScore, displayScore, floor, gradedItems, requiredAverage, ungradedItems } from "../../lib/grading";
+import { getAt, withoutScores, type Path } from "../../lib/gradeTree";
+import { useCourses } from "../../context/CoursesContext";
+import { useAutosave } from "../../hooks/useAutosave";
+import { useDismiss } from "../../hooks/useDismiss";
+import { Dialog } from "../Dialog";
 import { useToast } from "../Toast";
 import { DownloadIcon, MoreIcon } from "../Icons";
-import SummaryCards from "./SummaryCards";
-import GoalPanel from "./GoalPanel";
-import GradeTable from "./GradeTable";
-import SettingsPanel from "./SettingsPanel";
-import WhatIf from "./WhatIf";
+import { SummaryCards } from "./SummaryCards";
+import { GoalPanel } from "./GoalPanel";
+import { GradeTable } from "./GradeTable";
+import { SettingsPanel } from "./SettingsPanel";
+import { WhatIf } from "./WhatIf";
 import styles from "./CourseEditor.module.css";
 
 /**
  * The page for one loaded course. Edits go through `editorReducer` (lib/courseEditor.ts);
  * this component holds what only matters on screen (open menus and dialogs, the title being typed).
  */
-export default function CourseEditor({ initialCourse }: { initialCourse: Course }) {
+export function CourseEditor({ initialCourse }: { initialCourse: Course }) {
   const { store, courses, replaceCourse } = useCourses();
   const toast = useToast();
   const navigate = useNavigate();
@@ -45,15 +45,6 @@ export default function CourseEditor({ initialCourse }: { initialCourse: Course 
   const menuRef = useRef<HTMLDivElement>(null);
 
   useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
-
-  // Put the cursor in the name field of a newly added row
-  useEffect(() => {
-    if (focusId === null) return;
-    const input = document.querySelector<HTMLInputElement>(`[data-row-id="${focusId}"] input[data-col="name"]`);
-    input?.focus();
-    input?.select();
-    dispatch({ type: "focused" });
-  }, [focusId]);
 
   // ---- Derived values ----
   const rawScore = calculateScore(root, false);
@@ -95,10 +86,13 @@ export default function CourseEditor({ initialCourse }: { initialCourse: Course 
       const { target: _target, whatIf: _whatIf, ...template } = serializeCourse({ ...course, root: withoutScores(root) });
       data = template;
     }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, undefined, 4)], { type: "application/json" }));
     const a = document.createElement("a");
-    a.href = "data:application/octet-stream," + encodeURIComponent(JSON.stringify(data, undefined, 4));
-    a.download = keepScores ? `${course.title}.txt` : `${course.title}.template.txt`;
+    a.href = url;
+    a.download = `${exportFileName(course.title)}${keepScores ? "" : ".template"}.json`;
     a.click();
+    // Give the browser a moment to start the download before letting go of the file
+    setTimeout(() => URL.revokeObjectURL(url));
     setExportOpen(false);
   }
 
@@ -197,6 +191,7 @@ export default function CourseEditor({ initialCourse }: { initialCourse: Course 
               root={root}
               collapsed={collapsed}
               selectedPath={selectedPath}
+              focusId={focusId}
               need={need}
               dispatch={dispatch}
               onOpenSettings={openSettings}

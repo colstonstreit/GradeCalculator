@@ -4,7 +4,6 @@
  */
 import type { GradeNode, Group, Item, WeightMode } from "../types";
 import { groupToItem, itemToGroup, newItem } from "./nodes";
-import * as ArrayUtil from "./arrayUtil";
 
 /** A node's location: the child indexes to follow from the root. The root itself is []. */
 export type Path = number[];
@@ -55,7 +54,7 @@ function updateNode(node: GradeNode, path: Path, fn: (node: GradeNode) => GradeN
   if (path.length === 0) return fn(node);
   if (node.kind !== "group") throw new Error("That path doesn't exist.");
   const [idx, ...rest] = path;
-  return { ...node, children: ArrayUtil.replaceInArray(node.children, idx, updateNode(node.children[idx], rest, fn)) };
+  return { ...node, children: node.children.with(idx, updateNode(node.children[idx], rest, fn)) };
 }
 
 type CommonFields = Partial<Pick<GradeNode, "name" | "weight" | "isBonus">>;
@@ -115,7 +114,7 @@ export function deleteNode(root: Group, path: Path): Group {
     const weight = modeOf(root, pPath) === "points" ? 100 : parent.weight;
     return updateAt(root, pPath, () => groupToItem(parent, weight));
   }
-  return setGroupFields(root, pPath, { children: ArrayUtil.deleteFromArray(parent.children, path[path.length - 1]) });
+  return setGroupFields(root, pPath, { children: parent.children.toSpliced(path[path.length - 1], 1) });
 }
 
 /** A new, ungraded item weighted to suit its parent's mode. */
@@ -131,7 +130,7 @@ export function insertAfter(root: Group, path: Path, name = ""): { root: Group; 
   if (!parent) throw new Error("That path doesn't exist.");
   const item = freshItem(parent.weightMode, name);
   return {
-    root: setGroupFields(root, pPath, { children: ArrayUtil.addToArray(parent.children, idx, item) }),
+    root: setGroupFields(root, pPath, { children: parent.children.toSpliced(idx + 1, 0, item) }),
     path: [...pPath, idx + 1],
   };
 }
@@ -162,7 +161,7 @@ export function moveNode(root: Group, path: Path, dir: -1 | 1): { root: Group; p
   const siblings = getGroupAt(root, pPath)?.children;
   if (!siblings || idx + dir < 0 || idx + dir >= siblings.length) return null;
   return {
-    root: setGroupFields(root, pPath, { children: ArrayUtil.swapInArray(siblings, idx, idx + dir) }),
+    root: setGroupFields(root, pPath, { children: siblings.with(idx, siblings[idx + dir]).with(idx + dir, siblings[idx]) }),
     path: [...pPath, idx + dir],
   };
 }

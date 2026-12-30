@@ -135,3 +135,8 @@ function positive(value: unknown): number | null {
   const n = nonNegative(value);
   return n !== null && n > 0 ? n : null;
 }
+
+/** A course title made safe to use as a file name: characters that some systems don't allow become "-". */
+export function exportFileName(title: string): string {
+  return title.replace(/[/\\:*?"<>|]/g, "-").trim() || "course";
+}

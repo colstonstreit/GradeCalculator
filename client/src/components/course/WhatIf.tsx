@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { Group, WhatIfSettings } from "../../types";
-import { calculateScore, floor, round, ungradedItems, type Env } from "../../lib/scoreUtil";
+import { calculateScore, floor, round, ungradedItems, type Env } from "../../lib/grading";
 import { ResetIcon, SwapIcon } from "../Icons";
 import styles from "./WhatIf.module.css";
 
@@ -344,7 +344,7 @@ interface WhatIfProps {
   onSettingsChange: (settings: WhatIfSettings) => void;
 }
 
-export default function WhatIf({ root, target, settings, onSettingsChange }: WhatIfProps) {
+export function WhatIf({ root, target, settings, onSettingsChange }: WhatIfProps) {
   const names = useMemo(() => [...new Set(ungradedItems(root).map((item) => item.name))], [root]);
   const possibleOf = (name: string) => ungradedItems(root).find((item) => item.name === name)?.possible ?? 100;
 

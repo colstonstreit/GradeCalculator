@@ -61,4 +61,17 @@ describe("Course page (offline)", () => {
     expect(await screen.findByText("No courses yet. Create one to start tracking your grade.")).toBeInTheDocument();
     expect(await store.list()).toEqual([]);
   });
+
+  it("puts the cursor in a new row's name, which takes names in any language", async () => {
+    const user = await renderApp("/courses/CS%20101");
+    await user.click(await screen.findByRole("button", { name: "+ Item" }));
+
+    // The new row is the 4th, after the template's Homework, Midterm and Final
+    const name = screen.getAllByRole("textbox", { name: "Name" })[3];
+    expect(name).toHaveValue("");
+    expect(name).toHaveFocus();
+    await user.keyboard("Übung 1 – #2");
+    // The dash isn't allowed, so only that keystroke is dropped
+    expect(name).toHaveValue("Übung 1  #2");
+  });
 });

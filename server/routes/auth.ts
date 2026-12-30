@@ -1,17 +1,17 @@
 import express, { type CookieOptions, type Response } from "express";
-import dbo, { isDuplicateKeyError } from "../db/conn";
+import { getDb, isDuplicateKeyError } from "../db/conn";
 import { createSession, deleteSession, type AuthUser } from "../sessions";
 import { RateLimiter } from "../rateLimit";
-import { hashPassword, verifyPassword } from "../util";
+import { hashPassword, verifyPassword } from "../crypto";
 import { passwordProblem, readCredentials, usernameProblem } from "../validation";
 
 interface UserDoc {
   username: string;
-  /** From hashPassword in util.ts. Missing on accounts made before passwords were hashed with scrypt; those can't log in. */
+  /** From hashPassword in crypto.ts. Missing on accounts made before passwords were hashed with scrypt; those can't log in. */
   passwordHash?: string;
 }
 
-const users = () => dbo.getDb().collection<UserDoc>("Users");
+const users = () => getDb().collection<UserDoc>("Users");
 
 /** Run once at startup: makes usernames unique, even when two people register at the same moment. */
 export async function setUpUsers(): Promise<void> {

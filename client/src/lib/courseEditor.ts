@@ -2,7 +2,7 @@
  * Everything that can change while a course is open, as one reducer (used by components/course/CourseEditor.tsx).
  *
  * Components describe what the user did, e.g. `dispatch({ type: "setEarned", path, earned: 92 })`, and this
- * works out the new state. The tree edits themselves are in treeUtil.ts; this decides which ones to make
+ * works out the new state. The tree edits themselves are in gradeTree.ts; this decides which ones to make
  * and what to select or focus afterwards, so the rules live in one place and can be tested without React.
  */
 import type { Dispatch } from "react";
@@ -23,7 +23,7 @@ import {
   setWeightMode,
   toggleBonus,
   type Path,
-} from "./treeUtil";
+} from "./gradeTree";
 
 export interface EditorState {
   course: Course;

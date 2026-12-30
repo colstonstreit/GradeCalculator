@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { editorReducer, initEditor, type EditorAction, type EditorState } from "./courseEditor";
 import { normalizeCourse } from "./courseFormat";
-import { getAt } from "./treeUtil";
+import { getAt } from "./gradeTree";
 import * as fx from "./testFixtures";
 
 const open = (saved: unknown): EditorState => initEditor(normalizeCourse(saved));

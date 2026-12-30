@@ -1,13 +1,13 @@
 import { Link } from "react-router-dom";
-import useCourses from "../hooks/useCourses";
-import useSession from "../hooks/useSession";
+import { useCourses } from "../context/CoursesContext";
+import { useSession } from "../context/SessionContext";
 import { courseStats, toneChipClass } from "../lib/courseStats";
 import { BreakdownBar } from "../components/course/GoalPanel";
 import { useNewCourseDialog } from "../components/NewCourseDialog";
-import AuthenticatedPage from "../components/AuthenticatedPage";
+import { SessionGuard } from "../components/SessionGuard";
 import styles from "./CourseList.module.css";
 
-export default function CourseList() {
+export function CourseList() {
   const { loggedIn } = useSession();
   const { courses, loaded } = useCourses();
   const openNewCourse = useNewCourseDialog();
@@ -15,7 +15,7 @@ export default function CourseList() {
   if (!loaded) return null;
 
   return (
-    <AuthenticatedPage>
+    <SessionGuard>
       <main className="pageMain">
         <div className={styles.head}>
           <h1>Your courses</h1>
@@ -46,6 +46,6 @@ export default function CourseList() {
 
         {courses.length === 0 && <p className={styles.empty}>No courses yet. Create one to start tracking your grade.</p>}
       </main>
-    </AuthenticatedPage>
+    </SessionGuard>
   );
 }

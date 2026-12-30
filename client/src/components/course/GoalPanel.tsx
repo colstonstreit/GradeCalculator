@@ -1,5 +1,5 @@
 import type { Group } from "../../types";
-import { categoryContributions, floor, formatNeeded, type RequiredAverage } from "../../lib/scoreUtil";
+import { categoryContributions, floor, formatNeeded, type RequiredAverage } from "../../lib/grading";
 import styles from "./GoalPanel.module.css";
 
 const SEGMENT_COLORS = [
@@ -112,7 +112,7 @@ interface GoalPanelProps {
   total: number;
 }
 
-export default function GoalPanel({ root, target, need, graded, total }: GoalPanelProps) {
+export function GoalPanel({ root, target, need, graded, total }: GoalPanelProps) {
   return (
     <section className={`card ${styles.panel}`} aria-label="Goal and grade breakdown">
       <GoalSentence need={need} target={target} />

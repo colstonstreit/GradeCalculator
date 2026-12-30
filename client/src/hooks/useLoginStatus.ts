@@ -5,7 +5,7 @@ import { useToast } from "../components/Toast";
 
 const refreshDelaySeconds = 15;
 
-export default function useLoginStatus(initiallyLoggedIn: boolean): boolean {
+export function useLoginStatus(initiallyLoggedIn: boolean): boolean {
   const [loggedIn, setLoggedIn] = useState(initiallyLoggedIn);
   const [shownError, setShownError] = useState(false);
   const toast = useToast();

@@ -1,7 +1,7 @@
 /**
  * Where courses are saved: in this browser's localStorage when logged out, on the server when logged in.
  * Both stores have the same methods, so the rest of the app doesn't care which one it has
- * (see `store` in hooks/useCourses.tsx). Either way, courses are read through normalizeCourse and
+ * (see `store` in context/CoursesContext.tsx). Either way, courses are read through normalizeCourse and
  * written through serializeCourse.
  */
 import { api, ApiError } from "./api";

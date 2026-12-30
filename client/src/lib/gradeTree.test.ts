@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GradeNode } from "../types";
-import { calculateScore, ungradedItems } from "./scoreUtil";
-import { deleteNode, deleteProblem, getAt, moveNode, setPossible, setWeightMode, toggleBonus } from "./treeUtil";
+import { calculateScore, ungradedItems } from "./grading";
+import { deleteNode, deleteProblem, getAt, moveNode, setPossible, setWeightMode, toggleBonus } from "./gradeTree";
 import * as fx from "./testFixtures";
 import { load } from "./testFixtures";
 

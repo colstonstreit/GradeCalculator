@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashToken } from "../util";
+import { hashToken } from "../crypto";
 import { registered, useTestApp } from "../test/testApp";
 
 const { newClient, db } = useTestApp();

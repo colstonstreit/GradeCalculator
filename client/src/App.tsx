@@ -2,16 +2,16 @@ import "./global.css";
 
 import { Route, Routes, Navigate, useParams } from "react-router-dom";
 
-import AppHeader from "./components/AppHeader";
+import { AppHeader } from "./components/AppHeader";
 import { ToastProvider } from "./components/Toast";
-import { CoursesProvider } from "./hooks/useCourses";
+import { CoursesProvider } from "./context/CoursesContext";
 import { NewCourseDialogProvider } from "./components/NewCourseDialog";
-import { SessionProvider } from "./hooks/useSession";
-import LandingPage from "./pages/LandingPage";
-import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
-import CourseList from "./pages/CourseList";
-import Course from "./pages/Course";
+import { SessionProvider } from "./context/SessionContext";
+import { LandingPage } from "./pages/LandingPage";
+import { LoginPage } from "./pages/LoginPage";
+import { RegisterPage } from "./pages/RegisterPage";
+import { CourseList } from "./pages/CourseList";
+import { Course } from "./pages/Course";
 
 /** Remounts the course page per course, so no state (or pending save) leaks between courses. */
 function CourseRoute() {
@@ -19,7 +19,7 @@ function CourseRoute() {
   return <Course key={title} title={title} />;
 }
 
-export default function App() {
+export function App() {
   return (
     <ToastProvider>
       <SessionProvider>

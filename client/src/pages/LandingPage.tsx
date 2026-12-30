@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
-import useSession from "../hooks/useSession";
+import { useSession } from "../context/SessionContext";
 import styles from "./Auth.module.css";
 
-export default function LandingPage() {
+export function LandingPage() {
   const { loggedIn } = useSession();
 
   return (

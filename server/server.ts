@@ -2,12 +2,12 @@
 import "./env";
 
 import { createApp } from "./app";
-import dbo from "./db/conn";
+import { connectToServer } from "./db/conn";
 import { setUpCollections } from "./db/setup";
 
 // Connect to the database before accepting requests, so no request finds it missing
 async function start() {
-  await dbo.connectToServer();
+  await connectToServer();
   console.log("Successfully connected to MongoDB.");
   await setUpCollections();
   const port = process.env.PORT || 5000;

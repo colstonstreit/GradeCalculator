@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { TitleTakenError } from "../lib/courseStore";
 import { serializeCourse } from "../lib/courseFormat";
 import type { Course } from "../types";
-import useCourses from "./useCourses";
+import { useCourses } from "../context/CoursesContext";
 
 const DEBOUNCE_MS = 900;
 
@@ -22,7 +22,7 @@ function saveKey(course: Course): string {
  * The caller must remount per course (key it by title) so a pending save never crosses courses.
  * Returns an error message for problems the user must fix (e.g. a bad course name).
  */
-export default function useAutosave(originalTitle: string, course: Course): { titleError: string; flush: () => void; stop: () => void } {
+export function useAutosave(originalTitle: string, course: Course): { titleError: string; flush: () => void; stop: () => void } {
   const { store, replaceCourse, setSaveStatus, whenSaved, addSaver } = useCourses();
   const navigate = useNavigate();
   const [titleError, setTitleError] = useState("");

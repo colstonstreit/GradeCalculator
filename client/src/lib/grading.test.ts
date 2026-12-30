@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateScore, categoryContributions, gradedItems, ungradedItems, requiredAverage } from "./scoreUtil";
+import { calculateScore, categoryContributions, gradedItems, ungradedItems, requiredAverage } from "./grading";
 import * as fx from "./testFixtures";
 import { load } from "./testFixtures";
 

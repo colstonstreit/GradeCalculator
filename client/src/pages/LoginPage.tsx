@@ -1,11 +1,11 @@
 import { type SubmitEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import useSession from "../hooks/useSession";
+import { useSession } from "../context/SessionContext";
 import { CredentialFields, useCredentialsForm } from "../components/CredentialsForm";
 import styles from "./Auth.module.css";
 
-export default function LoginPage() {
+export function LoginPage() {
   const navigate = useNavigate();
   const { logIn } = useSession();
   const { error, busy, submit, clearError } = useCredentialsForm(async (credentials) => {

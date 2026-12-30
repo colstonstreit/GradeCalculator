@@ -12,7 +12,7 @@ interface SummaryCardsProps {
   total: number;
 }
 
-export default function SummaryCards({ score, scoreText, cappedNote, target, onTargetChange, graded, total }: SummaryCardsProps) {
+export function SummaryCards({ score, scoreText, cappedNote, target, onTargetChange, graded, total }: SummaryCardsProps) {
   const ring = Math.max(0, Math.min(100, score ?? 0));
   const onTrack = score !== null && target !== null ? score >= target : null;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Course, GradeNode } from "../types";
-import { newCourse, normalizeCourse, serializeCourse } from "./courseFormat";
+import { exportFileName, newCourse, normalizeCourse, serializeCourse } from "./courseFormat";
 import { templateCourse } from "../../../common/course";
 import * as fx from "./testFixtures";
 
@@ -83,5 +83,19 @@ describe("serializeCourse", () => {
 
   it("leaves ids out", () => {
     expect(JSON.stringify(serializeCourse(normalizeCourse(fx.nested)))).not.toContain('"id"');
+  });
+});
+
+describe("exportFileName", () => {
+  it("keeps ordinary titles as they are", () => {
+    expect(exportFileName("CS 101 (Fall)")).toBe("CS 101 (Fall)");
+  });
+
+  it("replaces characters file systems don't allow", () => {
+    expect(exportFileName("Math 2/3: Intro?")).toBe("Math 2-3- Intro-");
+  });
+
+  it("falls back to a name when nothing is left", () => {
+    expect(exportFileName("   ")).toBe("course");
   });
 });

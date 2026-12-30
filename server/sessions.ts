@@ -1,5 +1,5 @@
-import dbo from "./db/conn";
-import { generateAuthToken, hashToken } from "./util";
+import { getDb } from "./db/conn";
+import { generateAuthToken, hashToken } from "./crypto";
 
 /** The logged-in user, as attached to each API request. */
 export interface AuthUser {
@@ -37,7 +37,7 @@ export function shouldRenew(now: number, createdAt: number, expiresAt: number): 
   return expiresAt - now < IDLE_MS / 2 && nextExpiry(now, createdAt) > expiresAt;
 }
 
-const sessions = () => dbo.getDb().collection<SessionDoc>("Sessions");
+const sessions = () => getDb().collection<SessionDoc>("Sessions");
 
 /** Sessions saved before `createdAt` existed only lasted an hour, so they started an hour before they expire. */
 const startOf = (session: SessionDoc) => session.createdAt ?? new Date(session.expiresAt.getTime() - IDLE_MS);

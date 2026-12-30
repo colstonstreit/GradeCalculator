@@ -1,5 +1,5 @@
 import type { Course } from "../types";
-import { calculateScore, floor, gradedItems, ungradedItems } from "./scoreUtil";
+import { calculateScore, floor, gradedItems, ungradedItems } from "./grading";
 
 export interface CourseStats {
   score: number | null;

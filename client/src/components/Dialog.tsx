@@ -15,7 +15,7 @@ interface DialogProps {
 }
 
 /** A small accessible modal built on the native <dialog> element. */
-export default function Dialog({ open, title, onClose, children, actions, onSubmit, dismissable = true }: DialogProps) {
+export function Dialog({ open, title, onClose, children, actions, onSubmit, dismissable = true }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 

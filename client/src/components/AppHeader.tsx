@@ -1,17 +1,17 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useMatch, useNavigate } from "react-router-dom";
-import useCourses from "../hooks/useCourses";
-import useDismiss from "../hooks/useDismiss";
-import useSession from "../hooks/useSession";
+import { useCourses } from "../context/CoursesContext";
+import { useDismiss } from "../hooks/useDismiss";
+import { useSession } from "../context/SessionContext";
 import { courseStats, toneChipClass } from "../lib/courseStats";
-import { ChevronDownIcon, LogoIcon, SearchIcon } from "./Icons";
+import { AccountIcon, ChevronDownIcon, LogoIcon, SearchIcon } from "./Icons";
 import { useNewCourseDialog } from "./NewCourseDialog";
 import { useToast } from "./Toast";
 import styles from "./AppHeader.module.css";
 
 const MORE_BUTTON_WIDTH = 120;
 
-export default function AppHeader() {
+export function AppHeader() {
   const { loggedIn, logOut } = useSession();
   const { courses, saveStatus, importCourse, saveAll } = useCourses();
   const toast = useToast();
@@ -181,7 +181,7 @@ export default function AppHeader() {
                 <input
                   ref={fileRef}
                   type="file"
-                  accept=".txt,.json,application/json,text/plain"
+                  accept=".json,.txt,application/json,text/plain"
                   hidden
                   onChange={(e) => {
                     onImport(e.target.files?.[0]);
@@ -203,10 +203,7 @@ export default function AppHeader() {
           {loggedIn ? (
             <div className={styles.menuWrap} ref={accountRef}>
               <button className={styles.avatar} aria-label="Account" aria-expanded={accountOpen} onClick={() => setAccountOpen((o) => !o)}>
-                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="8" r="4" />
-                  <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
-                </svg>
+                <AccountIcon />
               </button>
               {accountOpen && (
                 <div className={`${styles.popover} ${styles.accountMenu}`}>

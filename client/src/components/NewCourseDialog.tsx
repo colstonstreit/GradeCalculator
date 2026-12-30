@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import Dialog from "./Dialog";
-import useCourses from "../hooks/useCourses";
+import { Dialog } from "./Dialog";
+import { useCourses } from "../context/CoursesContext";
 import { errorMessage } from "../lib/api";
 import { MAX_TITLE_LENGTH } from "../../../common/course";
 

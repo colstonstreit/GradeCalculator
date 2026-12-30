@@ -51,7 +51,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return value && <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
-export default function useSession(): SessionContextValue {
+export function useSession(): SessionContextValue {
   const ctx = useContext(SessionContext);
   if (!ctx) throw new Error("useSession must be used inside SessionProvider");
   return ctx;

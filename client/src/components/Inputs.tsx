@@ -1,8 +1,9 @@
-import { useState, type InputHTMLAttributes } from "react";
+import { useState, type InputHTMLAttributes, type Ref } from "react";
 import { MAX_NAME_LENGTH } from "../../../common/course";
 
 export const numRegex = /^([0-9]+((\.)|(\.[0-9]{0,3}))?)?$/;
-export const nameRegex = new RegExp(`^[0-9a-zA-Z &'(),.:#/+-]{0,${MAX_NAME_LENGTH}}$`);
+/** Letters and digits in any language (with accents), spaces, and a little punctuation. */
+export const nameRegex = new RegExp(`^[\\p{L}\\p{M}\\p{N} &'(),.:#/+-]{0,${MAX_NAME_LENGTH}}$`, "u");
 
 type BaseProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "onBlur">;
 
@@ -25,6 +26,7 @@ interface TextInputProps extends BaseProps {
   onChange: (value: string) => void;
   /** Keystrokes that would make the text stop matching are ignored. */
   regex: RegExp;
+  ref?: Ref<HTMLInputElement>;
 }
 
 /** A text input that only accepts text matching `regex`. Spaces at either end are trimmed when it loses focus. */

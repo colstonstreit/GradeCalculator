@@ -4,7 +4,7 @@ import { useEffect, useRef, type RefObject } from "react";
  * While `open`, calls `onDismiss` when the user presses Escape or presses anywhere outside `ref`,
  * the way a menu or popover closes.
  */
-export default function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, onDismiss: () => void) {
+export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, onDismiss: () => void) {
   // The latest callback, so passing an inline function doesn't re-add the listeners on every render
   const dismiss = useRef(onDismiss);
   useEffect(() => {

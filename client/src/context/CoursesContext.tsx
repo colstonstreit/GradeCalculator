@@ -4,7 +4,7 @@ import { normalizeCourse } from "../lib/courseFormat";
 import { errorMessage } from "../lib/api";
 import type { Course } from "../types";
 import { useToast } from "../components/Toast";
-import useSession from "./useSession";
+import { useSession } from "./SessionContext";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -141,7 +141,7 @@ export function CoursesProvider({ children }: { children: ReactNode }) {
   return <CoursesContext.Provider value={value}>{children}</CoursesContext.Provider>;
 }
 
-export default function useCourses(): CoursesContextValue {
+export function useCourses(): CoursesContextValue {
   const ctx = useContext(CoursesContext);
   if (!ctx) throw new Error("useCourses must be used inside CoursesProvider");
   return ctx;

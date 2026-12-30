@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateAuthToken, hashPassword, hashToken, verifyPassword } from "./util";
+import { generateAuthToken, hashPassword, hashToken, verifyPassword } from "./crypto";
 
 describe("hashPassword / verifyPassword", () => {
   it("accepts the right password and rejects others", async () => {

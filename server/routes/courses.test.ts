@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { templateCourse, type StoredCourse } from "../../common/course";
-import dbo from "../db/conn";
 import { registered, useTestApp } from "../test/testApp";
 
 const { newClient, db } = useTestApp();
@@ -121,14 +120,14 @@ describe("the API as a whole", () => {
   it("answers a database failure with a JSON 500", async () => {
     const agent = await registered(newClient().agent);
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const getDb = vi.spyOn(dbo, "getDb").mockImplementation(() => {
+    const collection = vi.spyOn(db(), "collection").mockImplementation(() => {
       throw new Error("connection lost");
     });
     try {
       await agent.get("/api/courses").expect(500, '"Something went wrong on the server."');
       expect(log).toHaveBeenCalled();
     } finally {
-      getDb.mockRestore();
+      collection.mockRestore();
       log.mockRestore();
     }
   });

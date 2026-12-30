@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import App from "../App";
+import { App } from "../App";
 
 /**
  * Renders the whole app at `path`, as index.tsx does but with an in-memory router, and waits until it has

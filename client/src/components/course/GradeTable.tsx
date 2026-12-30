@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent } from "react";
 import type { GradeNode, Group } from "../../types";
-import { displayScore, droppedIds, floor, formatNeeded, type RequiredAverage } from "../../lib/scoreUtil";
-import { isWeightLocked, samePath, type Path } from "../../lib/treeUtil";
+import { displayScore, droppedIds, floor, formatNeeded, type RequiredAverage } from "../../lib/grading";
+import { isWeightLocked, samePath, type Path } from "../../lib/gradeTree";
 import type { EditorDispatch } from "../../lib/courseEditor";
 import { NumberInput, TextInput, nameRegex } from "../Inputs";
 import { ChevronDownIcon, ChevronRightIcon, MoreIcon } from "../Icons";
@@ -48,12 +48,22 @@ interface GradeTableProps {
   root: Group;
   collapsed: ReadonlySet<number>;
   selectedPath: Path | null;
+  /** The id of a just-added row, whose name field should get the cursor. */
+  focusId: number | null;
   need: RequiredAverage | null;
   dispatch: EditorDispatch;
   onOpenSettings: (path: Path) => void;
 }
 
-export default function GradeTable({ root, collapsed, selectedPath, need, dispatch, onOpenSettings }: GradeTableProps) {
+export function GradeTable({ root, collapsed, selectedPath, focusId, need, dispatch, onOpenSettings }: GradeTableProps) {
+  // Put the cursor in the name field of a newly added row, once it's on the page
+  const focusNewName = (input: HTMLInputElement | null) => {
+    if (!input) return;
+    input.focus();
+    input.select();
+    dispatch({ type: "focused" });
+  };
+
   const tableRef = useRef<HTMLDivElement>(null);
   const rows = buildRows(root, collapsed);
   const anyCollapsed = collapsed.size > 0;
@@ -155,6 +165,7 @@ export default function GradeTable({ root, collapsed, selectedPath, need, dispat
                     placeholder={node.kind === "item" ? "Item name" : "Category name"}
                     aria-label="Name"
                     data-col="name"
+                    ref={node.id === focusId ? focusNewName : undefined}
                     onChange={(name) => dispatch({ type: "rename", path, name })}
                   />
                   <span className={styles.meta}>

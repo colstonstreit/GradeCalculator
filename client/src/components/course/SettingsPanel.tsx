@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import type { Group, WeightMode } from "../../types";
 import { MAX_DEPTH } from "../../../../common/course";
 import type { EditorDispatch } from "../../lib/courseEditor";
-import { deleteProblem, getAt, getGroupAt, isWeightLocked, modeOf, type Path } from "../../lib/treeUtil";
+import { deleteProblem, getAt, getGroupAt, isWeightLocked, modeOf, type Path } from "../../lib/gradeTree";
 import { NumberInput, TextInput, nameRegex } from "../Inputs";
 import { ArrowDownIcon, ArrowUpIcon, TrashIcon } from "../Icons";
 import styles from "./SettingsPanel.module.css";
@@ -22,7 +22,7 @@ const MODE_OPTIONS: { value: WeightMode; label: string }[] = [
   { value: "points", label: "By points" },
 ];
 
-export default function SettingsPanel({ root, path, dispatch, sheetOpen, onCloseSheet }: SettingsPanelProps) {
+export function SettingsPanel({ root, path, dispatch, sheetOpen, onCloseSheet }: SettingsPanelProps) {
   const node = getAt(root, path);
   const deleteReasonId = useId();
   // The "Add items" form belongs to one row: selecting another closes it
