@@ -68,6 +68,10 @@ export class FakeServer {
       this.loggedIn = (body as { password: string }).password === PASSWORD;
       return this.loggedIn ? json(200, { message: "Logged in." }) : json(401, { error: "Invalid username or password." });
     }
+    if (path === "/api/auth/logout") {
+      this.loggedIn = false;
+      return json(200, { message: "Logged out." });
+    }
     if (!this.loggedIn) return json(401, { error: "You are not logged in." });
 
     if (path === "/api/courses") {

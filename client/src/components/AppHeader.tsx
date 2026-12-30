@@ -1,94 +1,40 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, NavLink, useMatch, useNavigate } from "react-router-dom";
+import { Link, NavLink, useMatch } from "react-router-dom";
 import { useCourses } from "../context/CoursesContext";
-import { useDismiss } from "../hooks/useDismiss";
 import { useSession } from "../context/SessionContext";
 import { courseStats, toneChipClass } from "../lib/courseStats";
+import { fitTabs } from "../lib/fitTabs";
 import { coursePagePath } from "../lib/routes";
-import { AccountIcon, ChevronDownIcon, LogoIcon, SearchIcon } from "./Icons";
-import { useNewCourseDialog } from "./NewCourseDialog";
-import { useToast } from "./Toast";
+import { AccountMenu } from "./AccountMenu";
+import { CourseSwitcher } from "./CourseSwitcher";
+import { LogoIcon } from "./Icons";
 import styles from "./AppHeader.module.css";
 
-const MORE_BUTTON_WIDTH = 120;
-
 export function AppHeader() {
-  const { loggedIn, logOut } = useSession();
-  const { courses, saveStatus, importCourse, saveAll } = useCourses();
-  const toast = useToast();
-  const navigate = useNavigate();
+  const { loggedIn } = useSession();
+  const { courses, saveStatus } = useCourses();
   const match = useMatch("/courses/:id");
-  const activeId = match?.params.id;
-
-  const openNewCourse = useNewCourseDialog();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [query, setQuery] = useState("");
   const [visible, setVisible] = useState<Set<number>>(new Set());
-
   const navRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<(HTMLAnchorElement | null)[]>([]);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const accountRef = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
 
-  const stats = useMemo(() => courses.map((c) => courseStats(c)), [courses]);
-  const activeIdx = courses.findIndex((c) => c.id === activeId);
-  const activeCourse = activeIdx >= 0 ? courses[activeIdx] : undefined;
+  const tabs = useMemo(() => courses.map((course) => ({ course, stats: courseStats(course) })), [courses]);
+  const activeIdx = courses.findIndex((c) => c.id === match?.params.id);
 
-  // Show as many tabs as fit (always including the open course); the rest go in "+N more"
+  // Show as many tabs as fit; the rest are only in the switcher
   useLayoutEffect(() => {
     const nav = navRef.current;
     if (!nav) return;
     function measure() {
-      const widths = tabRefs.current.slice(0, courses.length).map((el) => el?.offsetWidth ?? 0);
-      const total = widths.reduce((a, b) => a + b, 0);
-      const avail = nav!.clientWidth - (total > nav!.clientWidth ? MORE_BUTTON_WIDTH : 0);
-      let used = activeIdx >= 0 ? widths[activeIdx] : 0;
-      const next = new Set<number>(activeIdx >= 0 ? [activeIdx] : []);
-      for (let i = 0; i < widths.length; i++) {
-        if (i === activeIdx) continue;
-        if (used + widths[i] > avail) break;
-        used += widths[i];
-        next.add(i);
-      }
+      const widths = tabRefs.current.slice(0, tabs.length).map((el) => el?.offsetWidth ?? 0);
+      const next = fitTabs(widths, nav!.clientWidth, activeIdx);
       setVisible((prev) => (prev.size === next.size && [...next].every((i) => prev.has(i)) ? prev : next));
     }
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(nav);
     return () => observer.disconnect();
-  }, [courses, stats, activeIdx]);
-
-  useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
-  useDismiss(accountRef, accountOpen, () => setAccountOpen(false));
-
-  async function logout() {
-    setAccountOpen(false);
-    navigate("/login");
-    // An open course's last edit must reach the server while the session is still valid. The course page
-    // unmounts after this starts, so its saver is still registered, and any save it starts on the way out is waited for too.
-    await saveAll();
-    await logOut();
-  }
-
-  function onImport(file: File | undefined) {
-    if (!file) return;
-    file
-      .text()
-      .then(importCourse)
-      .then(({ id, title }) => {
-        setMenuOpen(false);
-        toast(`Imported "${title}".`, "success");
-        navigate(coursePagePath(id));
-      })
-      .catch((err: Error) => toast(err.message, "error"));
-  }
-
-  const hiddenCount = courses.length - visible.size;
-  const filtered = courses
-    .map((course, idx) => ({ course, s: stats[idx] }))
-    .filter(({ course }) => course.title.toLowerCase().includes(query.trim().toLowerCase()));
+  }, [tabs, activeIdx]);
 
   const statusText = match ? { idle: "", saving: "Saving…", saved: "Saved", error: "Not saved" }[saveStatus] : "";
 
@@ -103,7 +49,7 @@ export function AppHeader() {
         </Link>
 
         <nav aria-label="Courses" className={styles.tabs} ref={navRef}>
-          {courses.map((course, idx) => (
+          {tabs.map(({ course, stats }, idx) => (
             <NavLink
               key={course.id}
               ref={(el) => {
@@ -114,113 +60,26 @@ export function AppHeader() {
               aria-hidden={!visible.has(idx)}
               tabIndex={visible.has(idx) ? undefined : -1}
             >
-              {course.title} <span className={toneChipClass[stats[idx].tone]}>{stats[idx].label}</span>
+              {course.title} <span className={toneChipClass[stats.tone]}>{stats.label}</span>
             </NavLink>
           ))}
         </nav>
 
-        <div className={`${styles.menuWrap} ${styles.switcherWrap}`} ref={menuRef}>
-          {/* Desktop: "+N more" (or "+ New" when everything fits). Mobile: a full course switcher. */}
-          <button className={styles.moreBtn} aria-expanded={menuOpen} aria-haspopup="dialog" onClick={() => setMenuOpen((o) => !o)}>
-            <span className={styles.moreDesktop}>{hiddenCount > 0 ? `+${hiddenCount} more` : "All courses"}</span>
-            <span className={styles.moreMobile}>
-              {activeCourse ? (
-                <>
-                  <span className={styles.switcherTitle}>{activeCourse.title}</span>
-                  <span className={toneChipClass[stats[activeIdx].tone]}>{stats[activeIdx].label}</span>
-                </>
-              ) : (
-                <span className={styles.switcherTitle}>Courses</span>
-              )}
-            </span>
-            <ChevronDownIcon size={16} />
-          </button>
-
-          {menuOpen && (
-            <div className={styles.popover} role="dialog" aria-label="All courses">
-              <label className={styles.search}>
-                <SearchIcon size={16} />
-                <input
-                  autoFocus
-                  placeholder="Find a course…"
-                  aria-label="Find a course"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-              <ul className={styles.list}>
-                {filtered.map(({ course, s }) => (
-                  <li key={course.id}>
-                    <Link
-                      to={coursePagePath(course.id)}
-                      className={`${styles.item} ${course.id === activeId ? styles.itemActive : ""}`}
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      <span className={styles.itemName}>{course.title}</span>
-                      <span className={styles.itemGraded}>
-                        {s.graded}/{s.total}
-                      </span>
-                      <span className={toneChipClass[s.tone]}>{s.label}</span>
-                    </Link>
-                  </li>
-                ))}
-                {filtered.length === 0 && <li className={styles.empty}>No courses match.</li>}
-              </ul>
-              <div className={styles.popFooter}>
-                <button
-                  className="btn btnPrimary"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    openNewCourse();
-                  }}
-                >
-                  + New course
-                </button>
-                <button className="btn" onClick={() => fileRef.current?.click()}>
-                  Import file
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".json,.txt,application/json,text/plain"
-                  hidden
-                  onChange={(e) => {
-                    onImport(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
+        <CourseSwitcher tabs={tabs} active={tabs[activeIdx]} hiddenCount={tabs.length - visible.size} />
 
         <div className={styles.right}>
           {statusText && <span className={`${styles.status} ${saveStatus === "error" ? styles.statusError : ""}`}>{statusText}</span>}
-          {!loggedIn && (
-            <span className={styles.offline} title="Courses are saved in this browser only">
-              Offline
-            </span>
-          )}
           {loggedIn ? (
-            <div className={styles.menuWrap} ref={accountRef}>
-              <button className={styles.avatar} aria-label="Account" aria-expanded={accountOpen} onClick={() => setAccountOpen((o) => !o)}>
-                <AccountIcon />
-              </button>
-              {accountOpen && (
-                <div className={`${styles.popover} ${styles.accountMenu}`}>
-                  <Link to="/courses" className={styles.item} onClick={() => setAccountOpen(false)}>
-                    All courses
-                  </Link>
-                  <button className={styles.item} onClick={logout}>
-                    Log out
-                  </button>
-                </div>
-              )}
-            </div>
+            <AccountMenu />
           ) : (
-            <Link to="/login" className="btn">
-              Log in
-            </Link>
+            <>
+              <span className={styles.offline} title="Courses are saved in this browser only">
+                Offline
+              </span>
+              <Link to="/login" className="btn">
+                Log in
+              </Link>
+            </>
           )}
         </div>
       </div>

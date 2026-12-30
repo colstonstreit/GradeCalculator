@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { templateCourse } from "../../../common/course";
 import { LocalCourseStore } from "../lib/courseStore";
+import { FakeServer } from "../test/fakeServer";
 import { noServer, renderApp } from "../test/renderApp";
 
 const store = new LocalCourseStore();
@@ -66,5 +67,47 @@ describe("importing a course (offline)", () => {
 
     expect(await screen.findByText("That file isn't a course export.")).toBeInTheDocument();
     expect(await store.list()).toEqual([]);
+  });
+});
+
+describe("the course switcher", () => {
+  it("finds a course by part of its title and opens it", async () => {
+    await store.create("CS 101");
+    await store.create("Biology");
+    const user = await renderApp("/courses");
+
+    await user.click(screen.getByRole("button", { name: /courses/i, expanded: false }));
+    const switcher = screen.getByRole("dialog", { name: "All courses" });
+    await user.type(within(switcher).getByLabelText("Find a course"), "bio");
+    expect(within(switcher).getAllByRole("link")).toHaveLength(1);
+
+    await user.click(within(switcher).getByRole("link", { name: /Biology/ }));
+    expect(await screen.findByLabelText("Points earned on Homework")).toBeInTheDocument();
+    expect(switcher).not.toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Courses" })).getByRole("link", { current: "page" })).toHaveTextContent("Biology");
+  });
+
+  it("closes with Escape", async () => {
+    const user = await renderApp("/courses");
+    await user.click(screen.getByRole("button", { name: /courses/i, expanded: false }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "All courses" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the account menu", () => {
+  it("saves the last edit before logging out", async () => {
+    const server = new FakeServer("CS 101");
+    vi.stubGlobal("fetch", server.fetch);
+    const user = await renderApp("/courses/id-1");
+
+    await user.type(await screen.findByLabelText("Points earned on Homework"), "95");
+    await user.click(screen.getByRole("button", { name: "Account" }));
+    await user.click(screen.getByRole("button", { name: "Log out" }));
+
+    expect(await within(screen.getByRole("banner")).findByRole("link", { name: "Log in" })).toBeInTheDocument();
+    // The fake server refuses saves once logged out, so this only holds if the save came first
+    expect(server.courses.get("id-1")!.root.children[0]).toMatchObject({ earned: 95 });
+    expect(server.loggedIn).toBe(false);
   });
 });
