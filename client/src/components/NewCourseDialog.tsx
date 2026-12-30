@@ -49,7 +49,7 @@ function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () => void
     try {
       const id = await createCourse(title);
       close();
-      navigate(coursePagePath(id));
+      void navigate(coursePagePath(id));
     } catch (error) {
       setError(errorMessage(error));
     } finally {
@@ -62,7 +62,7 @@ function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () => void
       open={open}
       title="New course"
       onClose={close}
-      onSubmit={submit}
+      onSubmit={() => void submit()}
       actions={
         <>
           <button type="button" className="btn" onClick={close}>

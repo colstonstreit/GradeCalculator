@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCourses } from "../context/CoursesContext";
 import { useDismiss } from "../hooks/useDismiss";
+import { errorMessage } from "../lib/api";
 import { toneChipClass, type CourseStats } from "../lib/courseStats";
 import { coursePagePath } from "../lib/routes";
 import type { Course } from "../types";
@@ -43,9 +44,9 @@ export function CourseSwitcher({ tabs, active, hiddenCount }: CourseSwitcherProp
       .then(({ id, title }) => {
         setOpen(false);
         toast(`Imported "${title}".`, "success");
-        navigate(coursePagePath(id));
+        void navigate(coursePagePath(id));
       })
-      .catch((err: Error) => toast(err.message, "error"));
+      .catch((error: unknown) => toast(errorMessage(error), "error"));
   }
 
   const matches = tabs.filter(({ course }) => course.title.toLowerCase().includes(query.trim().toLowerCase()));

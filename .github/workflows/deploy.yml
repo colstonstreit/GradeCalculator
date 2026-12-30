@@ -37,13 +37,14 @@ jobs:
           path: ${{ github.workspace }}/.cache/mongodb-binaries
           key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('server/package.json') }}
 
-      - name: Check formatting, type-check, test and build server
+      - name: Check formatting, lint, type-check, test and build server
         working-directory: server
         run: |
           npm ci
           npm run format:check
+          npm run lint
           npm run typecheck
-          npm test
+          npm run test:coverage
           npm run build
 
       - name: Check formatting, lint, test and build client
@@ -52,8 +53,11 @@ jobs:
           npm ci
           npm run format:check
           npm run lint
-          npm test
+          npm run test:coverage
           npm run build
+
+      - name: Show test coverage on the run's summary page
+        run: node .github/scripts/coverage-summary.mjs >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/configure-pages@v6
         if: github.event_name != 'pull_request'

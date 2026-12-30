@@ -14,7 +14,7 @@ async function start() {
   createApp().listen(port, () => console.log(`Server is running on port: ${port}`));
 }
 
-start().catch((err) => {
+start().catch((err: unknown) => {
   console.error("Couldn't start the server:", err);
   process.exit(1);
 });

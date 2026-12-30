@@ -25,7 +25,7 @@ function saveKey(course: Course): string {
  * The caller must remount per course (key it by id) so a pending save never crosses courses.
  * Returns an error message for problems the user must fix (e.g. a bad course name).
  */
-export function useAutosave(course: Course): { titleError: string; flush: () => void; stop: () => void } {
+export function useAutosave(course: Course): { titleError: string; stop: () => void } {
   const { store, replaceCourse, setSaveStatus, whenSaved, addSaver } = useCourses();
   const toast = useToast();
   const [titleError, setTitleError] = useState("");
@@ -98,12 +98,14 @@ export function useAutosave(course: Course): { titleError: string; flush: () => 
       inFlight.current = false;
     }
 
-    // Something may have changed while we were saving
+    // Something may have changed while we were saving, including `stopped`. TypeScript assumes it's still false.
+    /* eslint-disable @typescript-eslint/no-unnecessary-condition */
     const changed = saveKey(snapshot(latest.current)) !== key;
     const again = !stopped.current && (failure === "retry" || (changed && failure !== "session"));
     if (again) timer.current = setTimeout(save, changed ? DEBOUNCE_MS : retryDelay(failures.current));
     // After an expired session, saveAll tries again once the user has logged in
     pending.current = again || (!stopped.current && failure === "session");
+    /* eslint-enable @typescript-eslint/no-unnecessary-condition */
   }, [store, replaceCourse, setSaveStatus, toast]);
 
   // Debounce changes
@@ -118,13 +120,14 @@ export function useAutosave(course: Course): { titleError: string; flush: () => 
   // Save right away when the tab is hidden or closed
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") save();
+      if (document.visibilityState === "hidden") void save();
     };
+    const onPageHide = () => void save();
     document.addEventListener("visibilitychange", onHide);
-    window.addEventListener("pagehide", save);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
-      window.removeEventListener("pagehide", save);
+      window.removeEventListener("pagehide", onPageHide);
     };
   }, [save]);
 
@@ -154,5 +157,5 @@ export function useAutosave(course: Course): { titleError: string; flush: () => 
     clearTimeout(timer.current);
   }, []);
 
-  return { titleError, flush: save, stop };
+  return { titleError, stop };
 }

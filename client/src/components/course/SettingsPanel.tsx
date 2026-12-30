@@ -78,6 +78,8 @@ export function SettingsPanel({ root, path, dispatch, sheetOpen, onCloseSheet }:
 
   return (
     <>
+      {/* An extra for touch and the mouse; Escape and the Done button do the same */}
+      {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-static-element-interactions */}
       {sheetOpen && <div className={styles.backdrop} onClick={onCloseSheet} />}
       <aside
         className={`${styles.panel} ${sheetOpen ? styles.open : ""}`}

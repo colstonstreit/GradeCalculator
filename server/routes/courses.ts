@@ -22,7 +22,7 @@ const courses = () => getDb().collection<CourseDoc>("Courses");
  * and lets a user's courses be found without scanning everyone's.
  */
 export async function setUpCourses(): Promise<void> {
-  await courses().createIndex({ userID: 1, title: 1 }, { unique: true });
+  await courses().createIndex({ userID: 1, title: 1 }, { unique: true }, undefined);
 }
 
 /** The logged-in user, or null after answering 401. */
@@ -58,7 +58,8 @@ courseRouter.post("/", async (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
 
-  const title: string = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+  const body = req.body as { title?: unknown } | undefined;
+  const title = typeof body?.title === "string" ? body.title.trim() : "";
   const problem = titleProblem(title);
   if (problem) {
     sendError(res, 400, problem);
@@ -99,9 +100,9 @@ courseRouter.put("/:id", async (req, res) => {
     return;
   }
 
-  const { version, root, target, whatIf } = req.body;
+  const { version, root, target, whatIf, title: rawTitle } = req.body as StoredCourse; // as courseBodyProblem just checked
   // Stored trimmed, as new courses are (validation only checks the trimmed title)
-  const title: string = req.body.title.trim();
+  const title = rawTitle.trim();
 
   // Saving always writes the current format, so the old field goes
   let matchedCount: number;

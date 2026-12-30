@@ -30,7 +30,7 @@ export function Course({ id }: { id: string }) {
       .catch((error: unknown) => {
         if (cancelled || isUnauthorized(error)) return;
         toast(errorMessage(error), "error");
-        navigate("/courses", { replace: true });
+        void navigate("/courses", { replace: true });
       });
     return () => {
       cancelled = true;

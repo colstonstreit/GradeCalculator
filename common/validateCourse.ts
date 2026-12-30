@@ -36,7 +36,7 @@ export function courseBodyProblem(body: unknown): string | null {
   const ids = new Set<number>();
   const names = new Set<string>();
   /** The first name found on two nodes (see names.ts). */
-  let repeatedName: string | null = null;
+  let repeatedName = null as string | null; // TypeScript doesn't see isNode set it
 
   function isNode(raw: unknown, depth: number): boolean {
     nodeCount++;

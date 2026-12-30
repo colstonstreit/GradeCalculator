@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { basename } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -14,7 +15,7 @@ const PRELOADED_FONTS = [
  * pointing at the same URLs the @font-face rules use (hashed in builds).
  */
 function preloadFonts(): Plugin {
-  const fileNames = PRELOADED_FONTS.map((path) => path.split("/").pop()!);
+  const fileNames = PRELOADED_FONTS.map((path) => basename(path));
   const tag = (href: string) => ({
     tag: "link",
     attrs: { rel: "preload", href, as: "font", type: "font/woff2", crossorigin: "" },
@@ -60,6 +61,12 @@ export default defineConfig({
     },
   },
   test: {
+    coverage: {
+      // Includes files no test loads. ../common is counted with the server's tests.
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/lib/testFixtures.ts"],
+      reporter: ["text", "json-summary"],
+    },
     projects: [
       // Plain logic (*.test.ts) runs in Node
       { extends: true, test: { name: "logic", include: ["src/**/*.test.ts"], environment: "node" } },

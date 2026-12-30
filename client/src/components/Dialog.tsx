@@ -42,6 +42,8 @@ export function Dialog({ open, title, onClose, children, actions, onSubmit, dism
   );
 
   return (
+    // Clicking the backdrop is an extra for the mouse; Escape (onCancel) and the Close button do the same
+    // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions
     <dialog
       ref={ref}
       // Screen readers announce the dialog by its title

@@ -37,7 +37,7 @@ export function createApp({ logRequests = true }: AppOptions = {}): Express {
 
   // Work out who is logged in (only API requests need to know)
   app.use("/api", async (req, res, next) => {
-    const token: unknown = req.cookies?.[auth.AUTH_COOKIE];
+    const token = (req.cookies as Record<string, unknown>)[auth.AUTH_COOKIE];
     if (typeof token === "string") {
       // This also keeps the session going. The client only sends requests when the site is being used, never on a
       // timer, so a tab left open doesn't keep a session alive.
@@ -75,7 +75,10 @@ export function createApp({ logRequests = true }: AppOptions = {}): Express {
     const status = clientErrorStatus(err);
     if (status === null) console.error("Error handling", req.method, req.originalUrl, err);
     // The response may already be partly sent; then only Express can end it
-    if (res.headersSent) return next(err);
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
     if (status === null) sendError(res, 500, "Something went wrong on the server.");
     else sendError(res, status, "The request couldn't be read.");
   });

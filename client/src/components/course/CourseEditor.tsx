@@ -102,7 +102,7 @@ export function CourseEditor({ initialCourse }: { initialCourse: Course }) {
         stop();
         replaceCourse(course.id, null);
         toast(`Deleted "${course.title}".`);
-        navigate("/courses", { replace: true });
+        void navigate("/courses", { replace: true });
       })
       .catch((error: unknown) => toast(errorMessage(error), "error"));
   }

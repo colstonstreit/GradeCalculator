@@ -55,7 +55,7 @@ export class FakeServer {
 
   readonly fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     const method = init.method ?? "GET";
-    const path = decodeURIComponent(String(input));
+    const path = decodeURIComponent(input instanceof Request ? input.url : String(input));
     const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
     this.calls.push({ method, path, body });
     if (this.unreachable) throw new TypeError("Failed to fetch");

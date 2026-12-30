@@ -12,7 +12,8 @@ export function ScoreChart({ computeScore, target, xName, yName }: ScoreChartDat
   const { view, size, hover, hoverIsMouse, resetView, handlers } = usePanZoom(canvasRef);
 
   useEffect(() => {
-    drawScoreChart(canvasRef.current!, { computeScore, target, xName, yName, view, size, hover, showTooltip: hoverIsMouse });
+    if (!canvasRef.current) return;
+    drawScoreChart(canvasRef.current, { computeScore, target, xName, yName, view, size, hover, showTooltip: hoverIsMouse });
   }, [computeScore, target, xName, yName, view, size, hover, hoverIsMouse]);
 
   // A finger would cover the tooltip, so touch gets a line of text below the chart instead

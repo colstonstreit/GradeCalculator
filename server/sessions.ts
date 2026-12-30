@@ -44,8 +44,8 @@ const startOf = (session: SessionDoc) => session.createdAt ?? new Date(session.e
 
 /** Run once at startup: lets sessions be found by token quickly, and has MongoDB delete them once they expire. */
 export async function setUpSessions(): Promise<void> {
-  await sessions().createIndex({ tokenHash: 1 }, { unique: true });
-  await sessions().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  await sessions().createIndex({ tokenHash: 1 }, { unique: true }, undefined);
+  await sessions().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }, undefined);
 }
 
 /** Starts a session. Only a hash of the token is stored; the token itself goes in the cookie. */

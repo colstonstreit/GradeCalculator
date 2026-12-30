@@ -42,6 +42,7 @@ function newCourseId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/* eslint-disable @typescript-eslint/require-await -- being async turns anything thrown into a rejection, as with the server */
 export class LocalCourseStore implements CourseStore {
   /** `storage` is only swapped out in tests. */
   constructor(private readonly storage: Pick<Storage, "getItem" | "setItem"> = localStorage) {}
@@ -82,7 +83,7 @@ export class LocalCourseStore implements CourseStore {
 
     // Courses saved before they had ids get one now. It's stored right away, so the next read finds the same one.
     const ids = new Set<string>();
-    let changed = false;
+    let changed = false as boolean; // TypeScript doesn't see the callback below set it
     const withIds = saved.map((raw: unknown) => {
       const course = normalizeCourse(raw);
       const savedId = (raw as { id?: unknown }).id;
@@ -105,6 +106,8 @@ export class LocalCourseStore implements CourseStore {
     return index;
   }
 }
+
+/* eslint-enable @typescript-eslint/require-await */
 
 // ---- Logged in: the server ----
 

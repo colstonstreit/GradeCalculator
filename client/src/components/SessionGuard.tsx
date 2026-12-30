@@ -20,7 +20,7 @@ export function SessionGuard({ children }: { children?: ReactNode }) {
         title="Please log in again"
         onClose={() => {}}
         dismissable={false}
-        onSubmit={handleSubmit}
+        onSubmit={(form) => void handleSubmit(form)}
         actions={
           <button type="submit" className="btn btnPrimary">
             Log in

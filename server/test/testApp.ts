@@ -11,7 +11,7 @@ import { setUpCollections } from "../db/setup";
  * (so login limits start over) and a client that keeps cookies, like a browser.
  */
 export function useTestApp() {
-  let mongo: MongoMemoryServer;
+  let mongo: MongoMemoryServer | undefined;
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();

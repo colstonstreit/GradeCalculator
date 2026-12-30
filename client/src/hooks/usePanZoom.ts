@@ -27,7 +27,8 @@ export function usePanZoom(canvasRef: RefObject<HTMLCanvasElement | null>) {
 
   // Track the canvas's CSS size
   useEffect(() => {
-    const canvas = canvasRef.current!;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
     const observer = new ResizeObserver(() => {
       const rect = canvas.getBoundingClientRect();
       setSize({ w: rect.width, h: rect.height });
@@ -38,13 +39,14 @@ export function usePanZoom(canvasRef: RefObject<HTMLCanvasElement | null>) {
 
   // Wheel zoom around the cursor (needs a non-passive listener to stop page scroll)
   useEffect(() => {
-    const canvas = canvasRef.current!;
-    function onWheel(e: WheelEvent) {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const rect = canvas.getBoundingClientRect();
       const cursor = localPoint(canvas, e);
       setView((v) => zoomAt(v, wheelScale(e.deltaY), cursor, cursor, { w: rect.width, h: rect.height }));
-    }
+    };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
   }, [canvasRef]);

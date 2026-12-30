@@ -25,11 +25,11 @@ export function AppHeader() {
   useLayoutEffect(() => {
     const nav = navRef.current;
     if (!nav) return;
-    function measure() {
+    const measure = () => {
       const widths = tabRefs.current.slice(0, tabs.length).map((el) => el?.offsetWidth ?? 0);
-      const next = fitTabs(widths, nav!.clientWidth, activeIdx);
+      const next = fitTabs(widths, nav.clientWidth, activeIdx);
       setVisible((prev) => (prev.size === next.size && [...next].every((i) => prev.has(i)) ? prev : next));
-    }
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(nav);

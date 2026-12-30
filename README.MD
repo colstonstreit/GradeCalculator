@@ -47,6 +47,17 @@ common/   Types and validation shared by client and server.
 docs/     Screenshots for this README.
 ```
 
+## Architecture and design decisions
+
+- **One course format, shared by both sides.** [`common/`](common/) holds the types, limits and validation for a saved course. The client and server compile the same files, so they can't disagree about what a valid course is. The format has a version number, and [`courseFormat.ts`](client/src/lib/courseFormat.ts) converts older saves and exports when it reads them.
+- **Two stores behind one interface.** [`courseStore.ts`](client/src/lib/courseStore.ts) saves to localStorage when you're logged out and to the server when you're logged in. The rest of the app doesn't know which one it has, so offline mode needs almost no special cases.
+- **Edits go through one pure reducer.** Components say what the user did, and [`courseEditor.ts`](client/src/lib/courseEditor.ts) works out the new state. The editing rules live in one place and are tested without React.
+- **Autosave waits until typing stops.** [`useAutosave.ts`](client/src/hooks/useAutosave.ts) saves 900 ms after the last change, so typing a score sends one request instead of one per key. It also saves when the tab is hidden, when you leave the page and before logging out. When a save fails, [`saveRetry.ts`](client/src/lib/saveRetry.ts) decides what happens next: try again with growing waits (server down), wait for a login (session expired), or wait for the next edit (the name is taken).
+- **Permanent ids instead of names.** Courses, categories and items each have an id that never changes. Renaming something doesn't change its URL or lose its What-if score.
+- **Sessions are kept on the server.** Logging in sets an `httpOnly` cookie with a random token, and the database stores only a hash of it ([`sessions.ts`](server/sessions.ts)). Unlike a signed token such as a JWT, a session can be ended right away by deleting it. Sessions end after an hour without use, or 30 days after logging in. Passwords are hashed with scrypt, and repeated failed logins are blocked for a while.
+
+**Known limit:** if the same course is open in two tabs or on two devices, the last save wins.
+
 ## Running locally
 
 Requires Node.js 22.13+ (or 20.19+).
@@ -69,7 +80,7 @@ For hot reloading, also run `npm run dev` in `client/` and use http://localhost:
 
 To run the compiled server, run `npm run build && npm start` from `server/`.
 
-**Tests:** run `npm test` in `client/` or `server/`. The client's tests cover the grading logic and, in a simulated browser, flows like entering scores, autosave, import and delete. The server's tests send real requests to the API, backed by a throwaway in-memory MongoDB (version pinned in `server/package.json`; the first run downloads it). **Formatting:** `npm run format` in either one applies [Prettier](https://prettier.io/) (the server's also covers `common/`).
+**Tests:** run `npm test` in `client/` or `server/`. The client's tests cover the grading logic and, in a simulated browser, flows like entering scores, autosave, import and delete. The server's tests send real requests to the API, backed by a throwaway in-memory MongoDB (version pinned in `server/package.json`; the first run downloads it). Use `npm run test:coverage` to see how much of the code they cover. **Linting and formatting:** `npm run lint` checks the code with ESLint, and `npm run format` applies [Prettier](https://prettier.io/) (in `server/`, both also cover `common/`).
 
 When hosting the server, also set:
 - `NODE_ENV=production`, so the login cookie is only sent over HTTPS.
@@ -77,7 +88,7 @@ When hosting the server, also set:
 
 ## Deployment
 
-Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). It checks formatting, then type-checks, tests and builds the server, and lints, tests and builds the client. **Only the client build (`client/build`) is deployed to GitHub Pages.** The server is built and tested in CI but not deployed. Pull requests run the same checks without deploying.
+Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). It checks formatting, lints, type-checks, tests and builds both the server and the client, and shows the test coverage on the run's summary page. **Only the client build (`client/build`) is deployed to GitHub Pages.** The server is built and tested in CI but not deployed. Pull requests run the same checks without deploying.
 
 ## License
 

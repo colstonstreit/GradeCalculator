@@ -10,12 +10,12 @@ export function LoginPage() {
   const { logIn } = useSession();
   const { error, busy, submit, clearError } = useCredentialsForm(async (credentials) => {
     await logIn(credentials);
-    navigate("/courses");
+    void navigate("/courses");
   }, "Can't reach the server right now. You can keep working offline in the meantime.");
 
   function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    submit(e.currentTarget);
+    void submit(e.currentTarget);
   }
 
   return (

@@ -95,7 +95,7 @@ describe("TrackedCourseStore", () => {
   }
   const isDone = async (promise: Promise<void>) => {
     let done = false;
-    promise.then(() => (done = true));
+    void promise.then(() => (done = true));
     await new Promise((resolve) => setTimeout(resolve, 0));
     return done;
   };
@@ -107,7 +107,7 @@ describe("TrackedCourseStore", () => {
   it("waits for every write in progress, including ones that fail", async () => {
     const { store, finish } = controlledStore();
     const update = store.update("a", newCourse("CS 101"));
-    const remove = store.remove("b").catch((error: Error) => error.message);
+    const remove = store.remove("b").catch((error: unknown) => (error as Error).message);
     const settled = store.settled();
 
     finish[0]();

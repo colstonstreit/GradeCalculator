@@ -76,7 +76,8 @@ export function GradeTable({ root, collapsed, selectedPath, focusId, need, dispa
     if (e.key !== "Enter" || !col || !tableRef.current) return;
     e.preventDefault();
     const inputs = [...tableRef.current.querySelectorAll<HTMLInputElement>(`input[data-col="${col}"]:not(:disabled)`)];
-    const next = inputs[inputs.indexOf(target as HTMLInputElement) + (e.shiftKey ? -1 : 1)];
+    // Undefined on the first or last row
+    const next = inputs[inputs.indexOf(target as HTMLInputElement) + (e.shiftKey ? -1 : 1)] as HTMLInputElement | undefined;
     if (next) {
       next.focus();
       next.select();
@@ -100,6 +101,8 @@ export function GradeTable({ root, collapsed, selectedPath, focusId, need, dispa
         </span>
       </div>
 
+      {/* Only listens for Enter pressed in the inputs inside it */}
+      {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions */}
       <div className={styles.table} role="table" aria-label="Grades" ref={tableRef} onKeyDown={onKeyDown}>
         <div className={`${styles.row} ${styles.head}`} role="row">
           <span role="columnheader">Item</span>

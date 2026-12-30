@@ -16,7 +16,7 @@ const users = () => getDb().collection<UserDoc>("Users");
 
 /** Run once at startup: makes usernames unique, even when two people register at the same moment. */
 export async function setUpUsers(): Promise<void> {
-  await users().createIndex({ username: 1 }, { unique: true });
+  await users().createIndex({ username: 1 }, { unique: true }, undefined);
 }
 
 export const AUTH_COOKIE = "AuthToken";

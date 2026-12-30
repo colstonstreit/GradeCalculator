@@ -68,7 +68,10 @@ export function useCredentialsForm(send: (credentials: Credentials) => Promise<v
 
   async function submit(form: HTMLFormElement): Promise<boolean> {
     const data = new FormData(form);
-    const field = (name: string) => data.get(name)?.toString() ?? "";
+    const field = (name: string) => {
+      const value = data.get(name);
+      return typeof value === "string" ? value : "";
+    };
     const credentials = { username: field("username"), password: field("password") };
     if (data.has("confirmPassword") && field("confirmPassword") !== credentials.password) {
       setError("The passwords don't match.");
