@@ -11,7 +11,7 @@ interface Call {
 
 /**
  * A stand-in for the server's /api routes, for tests of the logged-in app. It keeps one user's courses in
- * memory and answers like the real routes do (JSON bodies, ids, 409 for a taken title, 404 for a missing course).
+ * memory and answers like the real routes do (JSON bodies, ids and revisions, 409 for a taken title or an outdated save, 404 for a missing course).
  * Install it with `vi.stubGlobal("fetch", server.fetch)`.
  */
 export class FakeServer {
@@ -19,12 +19,16 @@ export class FakeServer {
   readonly courses = new Map<string, StoredCourse>();
   readonly calls: Call[] = [];
   private lastId = 0;
+  /** How many times each course has been saved, by id. */
+  private readonly revisions = new Map<string, number>();
   /** Whether the session is valid. Set to false to make it expire. */
   loggedIn = true;
   /** When true, no request gets an answer. */
   unreachable = false;
   /** When set, PUT requests wait for it before answering, to test what happens during a slow save. */
   holdSaves: Promise<void> | null = null;
+  /** When true, PUT requests are carried out but their answers never arrive. */
+  loseSaveAnswers = false;
   /** When set, PUT requests answer with this status instead of saving. */
   failSavesWith: number | null = null;
 
@@ -42,6 +46,24 @@ export class FakeServer {
     const id = `id-${++this.lastId}`;
     this.courses.set(id, templateCourse(title));
     return id;
+  }
+
+  /** Changes a course the way another tab or device would: by saving it. */
+  saveElsewhere(id: string, change: (course: StoredCourse) => void) {
+    const course = structuredClone(this.courses.get(id)!);
+    change(course);
+    this.store(id, course);
+  }
+
+  private store(id: string, course: StoredCourse): number {
+    const revision = this.revisionOf(id) + 1;
+    this.courses.set(id, course);
+    this.revisions.set(id, revision);
+    return revision;
+  }
+
+  private revisionOf(id: string): number {
+    return this.revisions.get(id) ?? 0;
   }
 
   private isTaken(title: string, exceptId?: string): boolean {
@@ -78,11 +100,11 @@ export class FakeServer {
       if (method === "GET")
         return json(
           200,
-          [...this.courses].map(([id, course]) => ({ id, ...course }))
+          [...this.courses].map(([id, course]) => ({ id, revision: this.revisionOf(id), ...course }))
         );
       const { title } = body as { title: string };
       if (this.isTaken(title)) return json(409, { error: "You already have a course with this name." });
-      return json(201, { id: this.add(title) });
+      return json(201, { id: this.add(title), revision: 0 });
     }
 
     const id = path.replace(/^\/api\/courses\//, "");
@@ -90,14 +112,22 @@ export class FakeServer {
     if (!course) return json(404, { error: "That course doesn't exist." });
     switch (method) {
       case "GET":
-        return json(200, { id, ...course });
+        return json(200, { id, revision: this.revisionOf(id), ...course });
       case "PUT": {
         await this.holdSaves;
         if (this.failSavesWith !== null) return json(this.failSavesWith, { error: "Something went wrong on the server." });
-        const saved = body as StoredCourse;
+        const { revision, ...saved } = body as StoredCourse & { revision: number };
+        // Looked up again, since it may have changed during holdSaves
+        const current = this.courses.get(id);
+        if (!current) return json(404, { error: "That course doesn't exist." });
+        if (revision !== this.revisionOf(id)) {
+          const course = { id, revision: this.revisionOf(id), ...current };
+          return json(409, { error: "This course was changed in another tab.", code: "outdated", course });
+        }
         if (this.isTaken(saved.title, id)) return json(409, { error: "You already have a course with this name." });
-        this.courses.set(id, saved);
-        return json(200, { message: "Course saved." });
+        const next = this.store(id, saved);
+        if (this.loseSaveAnswers) throw new TypeError("Failed to fetch");
+        return json(200, { revision: next });
       }
       case "DELETE":
         this.courses.delete(id);

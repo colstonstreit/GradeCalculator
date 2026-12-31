@@ -4,7 +4,7 @@ import { normalizeCourse } from "./courseFormat";
 import { getAt } from "./gradeTree";
 import * as fx from "./testFixtures";
 
-const open = (saved: unknown): EditorState => initEditor({ ...normalizeCourse(saved), id: "test" });
+const open = (saved: unknown): EditorState => initEditor({ ...normalizeCourse(saved), id: "test", revision: 0 });
 const run = (state: EditorState, ...actions: EditorAction[]) => actions.reduce(editorReducer, state);
 const names = (state: EditorState, path: number[] = []) => {
   const node = getAt(state.course.root, path);
@@ -126,5 +126,28 @@ describe("editorReducer: folding", () => {
     const folded = run(start, { type: "setAllCollapsed", collapsed: true });
     expect([...folded.collapsed]).toEqual([getAt(start.course.root, [0])?.id]);
     expect(run(folded, { type: "setAllCollapsed", collapsed: false }).collapsed.size).toBe(0);
+  });
+});
+
+describe("editorReducer: loading a newer version", () => {
+  it("shows it, keeping the selected row by id and the folded categories", () => {
+    const start = open(fx.nested);
+    const { id } = start.course.root.children[0];
+    const before = run(start, { type: "toggleCollapsed", id }, { type: "select", path: [0, 1] });
+    const selectedId = getAt(before.course.root, [0, 1])?.id;
+    // Elsewhere, the first category was moved down
+    const moved = run(start, { type: "move", path: [0], dir: 1 }).course;
+
+    const after = run(before, { type: "load", course: { ...moved, revision: 1 } });
+    expect(after.course.revision).toBe(1);
+    expect(after.selectedPath).toEqual([1, 1]);
+    expect(getAt(after.course.root, [1, 1])?.id).toBe(selectedId);
+    expect([...after.collapsed]).toEqual([id]);
+  });
+
+  it("selects nothing if the selected row is gone", () => {
+    const start = open(fx.customWeights);
+    const latest = run(start, { type: "delete", path: [0] }).course;
+    expect(run(start, { type: "select", path: [0] }, { type: "load", course: latest }).selectedPath).toBeNull();
   });
 });

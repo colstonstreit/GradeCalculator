@@ -1,12 +1,24 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LocalCourseStore, RemoteCourseStore, TrackedCourseStore, type CourseStore } from "../lib/courseStore";
-import { normalizeCourse } from "../lib/courseFormat";
+import {
+  CourseOutdatedError,
+  LocalCourseStore,
+  RemoteCourseStore,
+  TrackedCourseStore,
+  type CourseStore,
+  type CreatedCourse,
+} from "../lib/courseStore";
+import { freeTitle, normalizeCourse } from "../lib/courseFormat";
 import { errorMessage, isUnauthorized } from "../lib/api";
 import type { Course, CourseContent } from "../types";
 import { useToast } from "../components/Toast";
 import { useSession } from "./SessionContext";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+/** A course being added by `addCourse`. Its `created` is filled in once the course exists, before its contents are saved. */
+export interface NewCourse {
+  created: (CreatedCourse & { title: string }) | null;
+}
 
 interface CoursesContextValue {
   /** Where courses are saved: the server when logged in, this browser otherwise. */
@@ -19,24 +31,30 @@ interface CoursesContextValue {
   createCourse: (title: string) => Promise<string>;
   /** Creates a course from an exported file's contents. Its title gets a number if it's taken. */
   importCourse: (fileText: string) => Promise<{ id: string; title: string }>;
+  /**
+   * Adds a course with these contents. Its title gets a number if it's taken. If this fails, trying again with the same
+   * `progress` picks up where it stopped, rather than adding a second course.
+   */
+  addCourse: (course: CourseContent, progress?: NewCourse) => Promise<{ id: string; title: string }>;
   /** Update the cached list after a save (or a delete, with null), without refetching. */
   replaceCourse: (id: string, course: Course | null) => void;
   saveStatus: SaveStatus;
   setSaveStatus: (status: SaveStatus) => void;
-  /** Resolves once every save started so far has finished. */
-  whenSaved: () => Promise<void>;
   /** Registers a way to save a course's unsaved edits right away, for `saveAll`. Returns a function that removes it. */
-  addSaver: (courseId: string, saveNow: () => Promise<void>) => () => void;
+  addSaver: (courseId: string, saveNow: SaveNow) => () => void;
   /**
    * Tries to save all unsaved edits now, or only one course's, and waits for the result (e.g. before logging out).
    * That includes edits to a course that's no longer open, if they couldn't be saved yet.
+   * Pass `leaving` when the open course's page is about to close, so nothing waits for an answer from the user.
    */
-  saveAll: (courseId?: string) => Promise<void>;
+  saveAll: (options?: { courseId?: string; leaving?: boolean }) => Promise<void>;
 }
+
+type SaveNow = (leaving: boolean) => Promise<void>;
 
 interface Saver {
   courseId: string;
-  saveNow: () => Promise<void>;
+  saveNow: SaveNow;
 }
 
 const CoursesContext = createContext<CoursesContextValue | null>(null);
@@ -55,10 +73,9 @@ export function CoursesProvider({ children }: { children: ReactNode }) {
     }),
     [loggedIn]
   );
-  const whenSaved = useCallback(() => store.settled(), [store]);
 
   const addSaver = useCallback(
-    (courseId: string, saveNow: () => Promise<void>) => {
+    (courseId: string, saveNow: SaveNow) => {
       const saver = { courseId, saveNow };
       savers.add(saver);
       return () => {
@@ -68,9 +85,9 @@ export function CoursesProvider({ children }: { children: ReactNode }) {
     [savers]
   );
   const saveAll = useCallback(
-    async (courseId?: string) => {
+    async ({ courseId, leaving = false }: { courseId?: string; leaving?: boolean } = {}) => {
       const chosen = [...savers].filter((saver) => courseId === undefined || saver.courseId === courseId);
-      await Promise.allSettled(chosen.map((saver) => saver.saveNow()));
+      await Promise.allSettled(chosen.map((saver) => saver.saveNow(leaving)));
       if (courseId === undefined) await store.settled();
     },
     [store, savers]
@@ -122,9 +139,31 @@ export function CoursesProvider({ children }: { children: ReactNode }) {
     async (rawTitle: string) => {
       const title = rawTitle.trim();
       if (!title) throw new Error("Give the course a name.");
-      const id = await store.create(title);
+      const { id } = await store.create(title);
       await refresh();
       return id;
+    },
+    [store, refresh]
+  );
+
+  const addCourse = useCallback(
+    async (course: CourseContent, progress: NewCourse = { created: null }) => {
+      if (!progress.created) {
+        // Asks the store rather than using `courses`, which may not have what other tabs have added
+        const taken = new Set((await store.list()).map((c) => c.title));
+        const title = freeTitle(course.title, taken);
+        progress.created = { ...(await store.create(title)), title };
+      }
+      const { id, title, revision } = progress.created;
+      try {
+        await store.update(id, { ...course, title }, revision);
+      } catch (error) {
+        // Only this knows about the new course, so it was an earlier try that saved it, and just the answer got lost
+        if (!(error instanceof CourseOutdatedError)) throw error;
+      }
+      // The course is saved either way
+      await refresh().catch(() => {});
+      return { id, title };
     },
     [store, refresh]
   );
@@ -138,18 +177,9 @@ export function CoursesProvider({ children }: { children: ReactNode }) {
         throw new Error("That file isn't a course export.");
       }
 
-      // Pick a free name, e.g. "CS 2110 (2)"
-      const taken = new Set(courses.map((c) => c.title));
-      const base = imported.title.trim() || "Imported course";
-      let title = base;
-      for (let n = 2; taken.has(title); n++) title = `${base} (${n})`;
-
-      const id = await store.create(title);
-      await store.update(id, { ...imported, title });
-      await refresh();
-      return { id, title };
+      return addCourse({ ...imported, title: imported.title.trim() || "Imported course" });
     },
-    [courses, store, refresh]
+    [addCourse]
   );
 
   const replaceCourse = useCallback((id: string, course: Course | null) => {
@@ -170,14 +200,14 @@ export function CoursesProvider({ children }: { children: ReactNode }) {
       refresh,
       createCourse,
       importCourse,
+      addCourse,
       replaceCourse,
       saveStatus,
       setSaveStatus,
-      whenSaved,
       addSaver,
       saveAll,
     }),
-    [store, courses, loaded, refresh, createCourse, importCourse, replaceCourse, saveStatus, whenSaved, addSaver, saveAll]
+    [store, courses, loaded, refresh, createCourse, importCourse, addCourse, replaceCourse, saveStatus, addSaver, saveAll]
   );
 
   return <CoursesContext.Provider value={value}>{children}</CoursesContext.Provider>;

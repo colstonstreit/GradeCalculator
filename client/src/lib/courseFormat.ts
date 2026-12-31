@@ -5,7 +5,7 @@
  * The rest of the app only sees `Course`. Saved data is read through `normalizeCourse`, which also
  * accepts the formats before version 3, and written through `serializeCourse`.
  */
-import { DEFAULT_TARGET, FORMAT_VERSION, emptyWhatIf, templateCourse, type StoredCourse } from "../../../common/course";
+import { DEFAULT_TARGET, FORMAT_VERSION, MAX_TITLE_LENGTH, emptyWhatIf, templateCourse, type StoredCourse } from "../../../common/course";
 import type { CourseContent, GradeNode, Item, WeightMode, WhatIfSettings } from "../types";
 import { withUniqueNames } from "./gradeTree";
 import { ungradedItems } from "./grading";
@@ -157,6 +157,16 @@ function nonNegative(value: unknown): number | null {
 function positive(value: unknown): number | null {
   const n = nonNegative(value);
   return n !== null && n > 0 ? n : null;
+}
+
+/** `title`, or if it's taken, the first free one like "CS 2110 (2)". Shortened if needed to stay within the length limit. */
+export function freeTitle(title: string, taken: ReadonlySet<string>): string {
+  let free = title.slice(0, MAX_TITLE_LENGTH).trim();
+  for (let n = 2; taken.has(free); n++) {
+    const suffix = ` (${n})`;
+    free = title.slice(0, MAX_TITLE_LENGTH - suffix.length).trim() + suffix;
+  }
+  return free;
 }
 
 /** A course title made safe to use as a file name: characters that some systems don't allow become "-". */

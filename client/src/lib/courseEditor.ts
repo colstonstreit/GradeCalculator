@@ -6,7 +6,7 @@
  * and what to select or focus afterwards, so the rules live in one place and can be tested without React.
  */
 import type { Dispatch } from "react";
-import type { Course, WeightMode, WhatIfSettings } from "../types";
+import type { Course, GradeNode, WeightMode, WhatIfSettings } from "../types";
 import { newGroup, newItem } from "./nodes";
 import {
   addItems,
@@ -39,6 +39,8 @@ export interface EditorState {
 }
 
 export type EditorAction =
+  // A newer version of the same course, saved somewhere else
+  | { type: "load"; course: Course }
   // Course-wide fields
   | { type: "setTitle"; title: string }
   | { type: "setTarget"; target: number | null }
@@ -72,12 +74,30 @@ export function initEditor(course: Course): EditorState {
   return { course, selectedPath: null, collapsed: new Set(), focusId: null };
 }
 
+/** Where the node with this id is, or null if there's none. */
+function pathOf(node: GradeNode, id: number): Path | null {
+  if (node.id === id) return [];
+  if (node.kind === "item") return null;
+  for (const [index, child] of node.children.entries()) {
+    const path = pathOf(child, id);
+    if (path) return [index, ...path];
+  }
+  return null;
+}
+
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   const { course } = state;
   const { root } = course;
   const withRoot = (newRoot: typeof root): EditorState => ({ ...state, course: { ...course, root: newRoot } });
 
   switch (action.type) {
+    case "load": {
+      // Rows may have moved, so find the selected one again by its id. Folded categories are stored by id already.
+      const selected = state.selectedPath ? getAt(root, state.selectedPath) : undefined;
+      const selectedPath = selected ? pathOf(action.course.root, selected.id) : null;
+      return { ...state, course: action.course, selectedPath, focusId: null };
+    }
+
     case "setTitle":
       return { ...state, course: { ...course, title: action.title } };
     case "setTarget":

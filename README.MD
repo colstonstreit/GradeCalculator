@@ -53,10 +53,9 @@ docs/     Screenshots for this README.
 - **Two stores behind one interface.** [`courseStore.ts`](client/src/lib/courseStore.ts) saves to localStorage when you're logged out and to the server when you're logged in. The rest of the app doesn't know which one it has, so offline mode needs almost no special cases.
 - **Edits go through one pure reducer.** Components say what the user did, and [`courseEditor.ts`](client/src/lib/courseEditor.ts) works out the new state. The editing rules live in one place and are tested without React.
 - **Autosave waits until typing stops.** [`useAutosave.ts`](client/src/hooks/useAutosave.ts) saves 900 ms after the last change, so typing a score sends one request instead of one per key. It also saves when the tab is hidden, when you leave the page and before logging out. When a save fails, [`saveRetry.ts`](client/src/lib/saveRetry.ts) decides what happens next: try again with growing waits (server down), wait for a login (session expired), or wait for the next edit (the name is taken).
+- **Tabs and devices can't silently overwrite each other.** Each course has a revision number that goes up with every save, and a save says which revision it was based on. If the course has changed since, the save is refused and the user chooses: use the latest version, replace it, or keep both. The server checks the revision and saves in one database operation ([`courses.ts`](server/routes/courses.ts)), so two saves at once can't both get through. An open course also checks for a newer version when you come back to its tab.
 - **Permanent ids instead of names.** Courses, categories and items each have an id that never changes. Renaming something doesn't change its URL or lose its What-if score.
 - **Sessions are kept on the server.** Logging in sets an `httpOnly` cookie with a random token, and the database stores only a hash of it ([`sessions.ts`](server/sessions.ts)). Unlike a signed token such as a JWT, a session can be ended right away by deleting it. Sessions end after an hour without use, or 30 days after logging in. Passwords are hashed with scrypt, and repeated failed logins are blocked for a while.
-
-**Known limit:** if the same course is open in two tabs or on two devices, the last save wins.
 
 ## Running locally
 

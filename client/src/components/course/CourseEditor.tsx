@@ -1,4 +1,4 @@
-import { useReducer, useRef, useState } from "react";
+import { useCallback, useReducer, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Course } from "../../types";
 import { MAX_DEPTH, MAX_TITLE_LENGTH } from "../../../../common/course";
@@ -13,6 +13,8 @@ import { useDismiss } from "../../hooks/useDismiss";
 import { Dialog } from "../Dialog";
 import { useToast } from "../Toast";
 import { DownloadIcon, MoreIcon } from "../Icons";
+import { coursePagePath } from "../../lib/routes";
+import { ConflictDialog } from "./ConflictDialog";
 import { SummaryCards } from "./SummaryCards";
 import { GoalPanel } from "./GoalPanel";
 import { GradeTable } from "./GradeTable";
@@ -32,10 +34,28 @@ export function CourseEditor({ initialCourse }: { initialCourse: Course }) {
   const [state, dispatch] = useReducer(editorReducer, initialCourse, initEditor);
   const { course, selectedPath, collapsed, focusId } = state;
   const { root, target } = course;
-  const { titleError, stop } = useAutosave(course);
+
+  /** Leaves the page after the course was deleted, here or somewhere else. */
+  const leaveDeleted = useCallback(() => {
+    replaceCourse(initialCourse.id, null);
+    void navigate("/courses", { replace: true });
+  }, [initialCourse.id, replaceCourse, navigate]);
+  const { titleError, conflict, loadLatest, replaceLatest, saveCopy, stop } = useAutosave(course, {
+    onLoad: useCallback((latest: Course) => dispatch({ type: "load", course: latest }), []),
+    onDeleted: useCallback(() => {
+      toast("This course was deleted in another tab or on another device.");
+      leaveDeleted();
+    }, [toast, leaveDeleted]),
+  });
 
   const [titleDraft, setTitleDraft] = useState(course.title);
   const [titleDraftError, setTitleDraftError] = useState("");
+  // Follow a rename made somewhere else, unless a new title is being typed here
+  const [lastTitle, setLastTitle] = useState(course.title);
+  if (course.title !== lastTitle) {
+    setLastTitle(course.title);
+    if (titleDraft === lastTitle) setTitleDraft(course.title);
+  }
   const [sheetOpen, setSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -100,11 +120,25 @@ export function CourseEditor({ initialCourse }: { initialCourse: Course }) {
       .then(() => {
         // Only now: if the delete fails, the course is still there and edits must keep saving
         stop();
-        replaceCourse(course.id, null);
         toast(`Deleted "${course.title}".`);
-        void navigate("/courses", { replace: true });
+        leaveDeleted();
       })
       .catch((error: unknown) => toast(errorMessage(error), "error"));
+  }
+
+  function discardEdits() {
+    if (conflict?.latest) {
+      loadLatest();
+      return;
+    }
+    stop();
+    leaveDeleted();
+  }
+
+  async function keepCopy() {
+    const deleted = conflict?.latest === null;
+    const added = await saveCopy();
+    if (deleted) void navigate(coursePagePath(added.id), { replace: true });
   }
 
   const shownTitleError = titleDraftError || titleError;
@@ -247,6 +281,8 @@ export function CourseEditor({ initialCourse }: { initialCourse: Course }) {
       >
         <p>This permanently removes the course and all of its scores. Export it first if you might want it back.</p>
       </Dialog>
+
+      <ConflictDialog conflict={conflict} title={course.title} onDiscard={discardEdits} onReplace={replaceLatest} onSaveCopy={keepCopy} />
     </>
   );
 }

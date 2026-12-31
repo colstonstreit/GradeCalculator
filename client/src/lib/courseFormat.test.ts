@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportFileName, newCourse, normalizeCourse, serializeCourse } from "./courseFormat";
+import { freeTitle, exportFileName, newCourse, normalizeCourse, serializeCourse } from "./courseFormat";
 import { templateCourse } from "../../../common/course";
 import * as fx from "./testFixtures";
 
@@ -153,5 +153,17 @@ describe("exportFileName", () => {
 
   it("falls back to a name when nothing is left", () => {
     expect(exportFileName("   ")).toBe("course");
+  });
+});
+
+describe("freeTitle", () => {
+  it("adds the first free number to a taken title", () => {
+    expect(freeTitle("CS 101", new Set(["Physics"]))).toBe("CS 101");
+    expect(freeTitle("CS 101", new Set(["CS 101", "CS 101 (2)"]))).toBe("CS 101 (3)");
+  });
+
+  it("stays within the length limit", () => {
+    const long = "x".repeat(60);
+    expect(freeTitle(long, new Set([long]))).toBe(`${"x".repeat(56)} (2)`);
   });
 });

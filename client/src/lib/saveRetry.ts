@@ -1,17 +1,19 @@
 /** What to do after a save fails (used by hooks/useAutosave.ts). */
 import { ApiError, isUnauthorized } from "./api";
-import { CourseNotFoundError, TitleTakenError } from "./courseStore";
+import { CourseNotFoundError, CourseOutdatedError, TitleTakenError } from "./courseStore";
 
 /**
  * - "retry": it may work later (e.g. offline, or the server is restarting), so keep trying
  * - "session": the session expired, so wait until the user logs in again
+ * - "conflict": the course was changed or deleted somewhere else, so ask the user what to keep
  * - "stuck": the same save would fail again (e.g. the title is taken), so wait for the next edit
  */
-export type SaveFailure = "retry" | "session" | "stuck";
+export type SaveFailure = "retry" | "session" | "conflict" | "stuck";
 
 export function saveFailure(error: unknown): SaveFailure {
   if (isUnauthorized(error)) return "session";
-  if (error instanceof TitleTakenError || error instanceof CourseNotFoundError) return "stuck";
+  if (error instanceof CourseOutdatedError || error instanceof CourseNotFoundError) return "conflict";
+  if (error instanceof TitleTakenError) return "stuck";
   if (error instanceof ApiError) return error.status === 0 || error.status === 429 || error.status >= 500 ? "retry" : "stuck";
   return "retry";
 }

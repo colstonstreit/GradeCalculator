@@ -13,4 +13,9 @@ export type CourseContent = Required<Omit<StoredCourse, "version">>;
 export interface Course extends CourseContent {
   /** Given by the store when the course is created, and never changed. Not in export files. */
   id: string;
+  /**
+   * How many times the course has been saved. A save says which revision it's based on, so the store can tell when the
+   * course has changed somewhere else since (see courseStore.ts). Not in export files.
+   */
+  revision: number;
 }

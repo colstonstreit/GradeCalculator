@@ -15,10 +15,12 @@ export class ApiError extends Error {
    * @param status The HTTP status, or 0 if no response arrived at all.
    * @param serverMessage The server's explanation, meant to be shown as is. Null when there is none,
    *   which means the server is down, crashed, or isn't there (e.g. working offline).
+   * @param body The whole answer, if it was JSON. A few errors have more in it than a message.
    */
   constructor(
     readonly status: number,
-    readonly serverMessage: string | null
+    readonly serverMessage: string | null,
+    readonly body?: unknown
   ) {
     super(serverMessage ?? (status === 0 ? "Can't reach the server." : `The server answered ${status}.`));
     this.name = "ApiError";
@@ -63,7 +65,7 @@ export async function api(method: Method, path: string, body?: unknown): Promise
   if (!response.ok) {
     // From /api/auth, a 401 is about the password that was sent, not the session
     if (response.status === 401 && !path.startsWith("/api/auth/")) unauthorizedListeners.forEach((listener) => listener());
-    throw new ApiError(response.status, isRecord(content) && typeof content.error === "string" ? content.error : null);
+    throw new ApiError(response.status, isRecord(content) && typeof content.error === "string" ? content.error : null, content);
   }
   return content;
 }

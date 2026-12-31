@@ -4,18 +4,27 @@
  * (see `store` in context/CoursesContext.tsx). Either way, courses are read through normalizeCourse and
  * written through serializeCourse.
  */
-import { api, ApiError } from "./api";
+import { api, ApiError, isRecord } from "./api";
 import { newCourse, normalizeCourse, serializeCourse } from "./courseFormat";
 import type { Course, CourseContent } from "../types";
 
+export interface CreatedCourse {
+  id: string;
+  revision: number;
+}
+
 export interface CourseStore {
   list(): Promise<Course[]>;
-  /** Throws CourseNotFoundError (or an ApiError) if there's no course with this id. */
+  /** Throws CourseNotFoundError if there's no course with this id. */
   get(id: string): Promise<Course>;
   /** Adds a new course from the template and resolves with its id. Throws TitleTakenError if the title is in use. */
-  create(title: string): Promise<string>;
-  /** Replaces everything in a course but its id. Throws TitleTakenError if another course has the title. */
-  update(id: string, course: CourseContent): Promise<void>;
+  create(title: string): Promise<CreatedCourse>;
+  /**
+   * Replaces everything in a course but its id, and resolves with its new revision. `baseRevision` is the one the edits
+   * were made to. Throws CourseOutdatedError if the course has been saved since then, CourseNotFoundError if it's gone,
+   * and TitleTakenError if another course has the title.
+   */
+  update(id: string, course: CourseContent, baseRevision: number): Promise<number>;
   remove(id: string): Promise<void>;
 }
 
@@ -31,6 +40,20 @@ export class CourseNotFoundError extends Error {
     super("That course doesn't exist.");
     this.name = "CourseNotFoundError";
   }
+}
+
+/** The course was saved in another tab or on another device since the version being edited was loaded. */
+export class CourseOutdatedError extends Error {
+  constructor(readonly latest: Course) {
+    super("This course was changed in another tab or on another device.");
+    this.name = "CourseOutdatedError";
+  }
+}
+
+/** The revision in saved data. Courses that haven't been saved since revisions were added have none, which means 0. */
+function readRevision(raw: unknown): number {
+  const revision = isRecord(raw) ? raw.revision : undefined;
+  return typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0 ? revision : 0;
 }
 
 // ---- Logged out: localStorage ----
@@ -56,19 +79,23 @@ export class LocalCourseStore implements CourseStore {
     return courses[this.indexOf(courses, id)];
   }
 
-  async create(title: string): Promise<string> {
+  async create(title: string): Promise<CreatedCourse> {
     const courses = this.read();
     if (courses.some((course) => course.title === title)) throw new TitleTakenError();
     const id = newCourseId();
-    this.write([...courses, { ...newCourse(title), id }]);
-    return id;
+    this.write([...courses, { ...newCourse(title), id, revision: 0 }]);
+    return { id, revision: 0 };
   }
 
-  async update(id: string, course: CourseContent): Promise<void> {
+  async update(id: string, course: CourseContent, baseRevision: number): Promise<number> {
+    // Read again each time, so this sees what other tabs have saved
     const courses = this.read();
     const index = this.indexOf(courses, id);
+    if (courses[index].revision !== baseRevision) throw new CourseOutdatedError(courses[index]);
     if (courses.some((c) => c.id !== id && c.title === course.title)) throw new TitleTakenError();
-    this.write(courses.with(index, { ...course, id }));
+    const revision = baseRevision + 1;
+    this.write(courses.with(index, { ...course, id, revision }));
+    return revision;
   }
 
   async remove(id: string): Promise<void> {
@@ -90,14 +117,15 @@ export class LocalCourseStore implements CourseStore {
       const id = typeof savedId === "string" && savedId && !ids.has(savedId) ? savedId : newCourseId();
       ids.add(id);
       if (id !== savedId) changed = true;
-      return { raw: { ...(raw as object), id }, course: { ...course, id } };
+      return { raw: { ...(raw as object), id }, course: { ...course, id, revision: readRevision(raw) } };
     });
     if (changed) this.storage.setItem(STORAGE_KEY, JSON.stringify(withIds.map(({ raw }) => raw)));
     return withIds.map(({ course }) => course);
   }
 
   private write(courses: Course[]) {
-    this.storage.setItem(STORAGE_KEY, JSON.stringify(courses.map((course) => ({ id: course.id, ...serializeCourse(course) }))));
+    const saved = courses.map((course) => ({ id: course.id, revision: course.revision, ...serializeCourse(course) }));
+    this.storage.setItem(STORAGE_KEY, JSON.stringify(saved));
   }
 
   private indexOf(courses: Course[], id: string): number {
@@ -120,7 +148,7 @@ function idFrom(data: unknown): string {
   return id;
 }
 
-const fromServer = (data: unknown): Course => ({ ...normalizeCourse(data), id: idFrom(data) });
+const fromServer = (data: unknown): Course => ({ ...normalizeCourse(data), id: idFrom(data), revision: readRevision(data) });
 
 export class RemoteCourseStore implements CourseStore {
   async list(): Promise<Course[]> {
@@ -130,15 +158,16 @@ export class RemoteCourseStore implements CourseStore {
   }
 
   async get(id: string): Promise<Course> {
-    return fromServer(await api("GET", coursePath(id)));
+    return fromServer(await translated(api("GET", coursePath(id))));
   }
 
-  async create(title: string): Promise<string> {
-    return idFrom(await titleChecked(api("POST", "/api/courses", { title })));
+  async create(title: string): Promise<CreatedCourse> {
+    const data = await translated(api("POST", "/api/courses", { title }));
+    return { id: idFrom(data), revision: readRevision(data) };
   }
 
-  async update(id: string, course: CourseContent): Promise<void> {
-    await titleChecked(api("PUT", coursePath(id), serializeCourse(course)));
+  async update(id: string, course: CourseContent, baseRevision: number): Promise<number> {
+    return readRevision(await translated(api("PUT", coursePath(id), { ...serializeCourse(course), revision: baseRevision })));
   }
 
   async remove(id: string): Promise<void> {
@@ -146,12 +175,21 @@ export class RemoteCourseStore implements CourseStore {
   }
 }
 
-/** The server answers 409 Conflict when a title is already in use. */
-async function titleChecked<T>(request: Promise<T>): Promise<T> {
+/**
+ * Turns the server's refusals into the errors both stores share. A 409 means the title is in use, or with the code
+ * "outdated" that the course has changed; then the answer has the current one.
+ */
+async function translated<T>(request: Promise<T>): Promise<T> {
   try {
     return await request;
   } catch (error) {
-    if (error instanceof ApiError && error.status === 409) throw new TitleTakenError();
+    if (error instanceof ApiError && error.status === 409) {
+      const { body } = error;
+      if (isRecord(body) && body.code === "outdated") throw new CourseOutdatedError(fromServer(body.course));
+      throw new TitleTakenError();
+    }
+    // Without a message, it's another server's 404 page rather than an answer about the course
+    if (error instanceof ApiError && error.status === 404 && error.serverMessage !== null) throw new CourseNotFoundError();
     throw error;
   }
 }
@@ -175,12 +213,12 @@ export class TrackedCourseStore implements CourseStore {
     return this.inner.get(id);
   }
 
-  create(title: string): Promise<string> {
+  create(title: string): Promise<CreatedCourse> {
     return this.track(this.inner.create(title));
   }
 
-  update(id: string, course: CourseContent): Promise<void> {
-    return this.track(this.inner.update(id, course));
+  update(id: string, course: CourseContent, baseRevision: number): Promise<number> {
+    return this.track(this.inner.update(id, course, baseRevision));
   }
 
   remove(id: string): Promise<void> {

@@ -11,7 +11,7 @@ beforeEach(async () => {
   localStorage.clear();
   vi.stubGlobal("fetch", noServer());
   // The template: Homework 50%, Midterm 25%, Final 25%, aiming for 90%
-  id = await store.create("CS 101");
+  ({ id } = await store.create("CS 101"));
 });
 
 describe("Course page (offline)", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
-import { CourseNotFoundError, TitleTakenError } from "./courseStore";
+import { newCourse } from "./courseFormat";
+import { CourseNotFoundError, CourseOutdatedError, TitleTakenError } from "./courseStore";
 import { retryDelay, saveFailure } from "./saveRetry";
 
 describe("saveFailure", () => {
@@ -15,7 +16,11 @@ describe("saveFailure", () => {
   it("gives up on saves that would only fail again", () => {
     for (const status of [400, 404, 413]) expect(saveFailure(new ApiError(status, "No."))).toBe("stuck");
     expect(saveFailure(new TitleTakenError())).toBe("stuck");
-    expect(saveFailure(new CourseNotFoundError())).toBe("stuck");
+  });
+
+  it("asks the user when the course was changed or deleted somewhere else", () => {
+    expect(saveFailure(new CourseOutdatedError({ ...newCourse("CS 101"), id: "a", revision: 1 }))).toBe("conflict");
+    expect(saveFailure(new CourseNotFoundError())).toBe("conflict");
   });
 });
 

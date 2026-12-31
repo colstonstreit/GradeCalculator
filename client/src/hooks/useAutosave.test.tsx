@@ -210,6 +210,168 @@ describe("when the server can't be reached", () => {
   });
 });
 
+describe("when the course is changed somewhere else", () => {
+  const CHANGED = "Course changed elsewhere";
+  const changeElsewhere = (earned = 50) =>
+    server.saveElsewhere(id, (course) => {
+      const midterm = course.root.children[1];
+      if (midterm.kind === "item") midterm.earned = earned;
+    });
+  const comeBack = () => {
+    window.dispatchEvent(new Event("focus"));
+  };
+  const homework = () => screen.getByLabelText("Points earned on Homework");
+  const midterm = () => screen.getByLabelText("Points earned on Midterm");
+  const copyOf = (title: string) => server.courses.get(server.idOf(title))!;
+
+  /** Opens the course, changes it elsewhere, and makes an edit here that then can't be saved. */
+  async function conflict() {
+    const user = await renderApp(`/courses/${id}`);
+    await screen.findByText("Current grade");
+    changeElsewhere();
+    await user.type(homework(), "95");
+    const dialog = await screen.findByRole("dialog", { name: CHANGED }, SAVE_WAIT);
+    expect(earnedOn("Homework")).toBe(null);
+    expect(screen.getByText("Not saved")).toBeInTheDocument();
+    return { user, choose: (name: string) => user.click(within(dialog).getByRole("button", { name })) };
+  }
+  const dialogGone = () => waitFor(() => expect(screen.queryByRole("dialog", { name: CHANGED })).not.toBeInTheDocument());
+
+  it("can use the latest version, and keeps saving after that", async () => {
+    const { user, choose } = await conflict();
+    await choose("Use the latest");
+    await dialogGone();
+    expect(homework()).toHaveValue("");
+    expect(midterm()).toHaveValue("50");
+
+    await user.type(homework(), "80");
+    await waitFor(() => expect(earnedOn("Homework")).toBe(80), SAVE_WAIT);
+    expect(earnedOn("Midterm")).toBe(50);
+  });
+
+  it("can replace it with the version here, and asks again if it has changed once more", async () => {
+    const { choose } = await conflict();
+    changeElsewhere(60);
+    await choose("Replace with mine");
+    await waitFor(() => expect(server.saves()).toHaveLength(2));
+    expect(earnedOn("Midterm")).toBe(60);
+    await choose("Replace with mine");
+
+    await waitFor(() => expect(earnedOn("Homework")).toBe(95));
+    expect(earnedOn("Midterm")).toBe(null);
+    await dialogGone();
+    expect(screen.getByText("Saved")).toBeInTheDocument();
+  });
+
+  it("can keep both, by saving the version here as a copy", async () => {
+    const { choose } = await conflict();
+    await choose("Save mine as a copy");
+    await dialogGone();
+    expect(copyOf("CS 101 (2)").root.children[0]).toMatchObject({ earned: 95 });
+    expect(earnedOn("Midterm")).toBe(50);
+    // This page now shows the latest version
+    expect(homework()).toHaveValue("");
+    expect(midterm()).toHaveValue("50");
+    expect(await screen.findByRole("link", { name: /^CS 101 \(2\)/ })).toBeInTheDocument();
+  });
+
+  it("makes only one copy, even if the first try fails partway", async () => {
+    const { choose } = await conflict();
+    server.failSavesWith = 500;
+    await choose("Save mine as a copy");
+    expect(await screen.findByText(/Couldn't save a copy/)).toBeInTheDocument();
+    server.failSavesWith = null;
+    await choose("Save mine as a copy");
+    await dialogGone();
+    expect([...server.courses.values()].map((c) => c.title)).toEqual(["CS 101", "Physics", "CS 101 (2)"]);
+    expect(copyOf("CS 101 (2)").root.children[0]).toMatchObject({ earned: 95 });
+  });
+
+  it("isn't confused by its own save whose answer got lost", async () => {
+    const user = await renderApp(`/courses/${id}`);
+    await screen.findByText("Current grade");
+    server.loseSaveAnswers = true;
+    await user.type(homework(), "95");
+    await screen.findByText(/Lost connection/, {}, SAVE_WAIT);
+    expect(earnedOn("Homework")).toBe(95);
+
+    server.loseSaveAnswers = false;
+    await user.type(midterm(), "80");
+    await waitFor(() => expect(earnedOn("Midterm")).toBe(80), SAVE_WAIT);
+    expect(screen.queryByRole("dialog", { name: CHANGED })).not.toBeInTheDocument();
+    expect(earnedOn("Homework")).toBe(95);
+  });
+
+  it("shows the latest version on coming back to the tab", async () => {
+    await renderApp(`/courses/${id}`);
+    await screen.findByText("Current grade");
+    server.saveElsewhere(id, (course) => (course.title = "CS 102"));
+    changeElsewhere();
+    comeBack();
+    await waitFor(() => expect(midterm()).toHaveValue("50"));
+    expect(await courseTitleInput()).toHaveValue("CS 102");
+    await pause(1200);
+    expect(server.saves()).toEqual([]);
+  });
+
+  it("doesn't drop an unsaved edit on coming back to the tab", async () => {
+    const user = await renderApp(`/courses/${id}`);
+    await screen.findByText("Current grade");
+    changeElsewhere();
+    await user.type(homework(), "95");
+    comeBack();
+    expect(await screen.findByRole("dialog", { name: CHANGED }, SAVE_WAIT)).toBeInTheDocument();
+    expect(homework()).toHaveValue("95");
+  });
+
+  it("keeps an edit as a copy when the page has been left", async () => {
+    const user = await renderApp(`/courses/${id}`);
+    await screen.findByText("Current grade");
+    changeElsewhere();
+    await user.type(homework(), "95");
+    await user.click(screen.getByRole("link", { name: "Grade Calculator" }));
+    expect(await screen.findByText(/your edits were saved as "CS 101 \(2\)"/)).toBeInTheDocument();
+    expect(copyOf("CS 101 (2)").root.children[0]).toMatchObject({ earned: 95 });
+    expect(earnedOn("Midterm")).toBe(50);
+  });
+
+  it("goes to the course list on coming back if the course was deleted", async () => {
+    await renderApp(`/courses/${id}`);
+    await screen.findByText("Current grade");
+    server.courses.delete(id);
+    comeBack();
+    expect(await screen.findByRole("heading", { name: "Your courses" })).toBeInTheDocument();
+    expect(screen.getByText("This course was deleted in another tab or on another device.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /CS 101/ })).not.toBeInTheDocument();
+  });
+
+  it("offers to save edits to a deleted course as a new one", async () => {
+    const user = await renderApp(`/courses/${id}`);
+    await screen.findByText("Current grade");
+    server.courses.delete(id);
+    await user.type(homework(), "95");
+    const dialog = await screen.findByRole("dialog", { name: "Course deleted elsewhere" }, SAVE_WAIT);
+    expect(within(dialog).queryByRole("button", { name: "Replace with mine" })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Save as a new course" }));
+
+    await waitFor(() => expect(copyOf("CS 101").root.children[0]).toMatchObject({ earned: 95 }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Course deleted elsewhere" })).not.toBeInTheDocument());
+    // The new course's page is open, and saves as usual
+    await user.type(await screen.findByLabelText("Points earned on Midterm"), "70");
+    await waitFor(() => expect(copyOf("CS 101").root.children[1]).toMatchObject({ earned: 70 }), SAVE_WAIT);
+  });
+
+  it("can discard edits to a deleted course", async () => {
+    const user = await renderApp(`/courses/${id}`);
+    await screen.findByText("Current grade");
+    server.courses.delete(id);
+    await user.type(homework(), "95");
+    await user.click(await screen.findByRole("button", { name: "Discard my edits" }, SAVE_WAIT));
+    expect(await screen.findByRole("heading", { name: "Your courses" })).toBeInTheDocument();
+    expect([...server.courses.values()].map((c) => c.title)).toEqual(["Physics"]);
+  });
+});
+
 describe("an idle page", () => {
   it("sends no requests", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

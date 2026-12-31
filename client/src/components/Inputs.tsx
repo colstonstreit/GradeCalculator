@@ -126,7 +126,10 @@ export function NumberInput(props: NumberInputProps) {
       {...rest}
       value={draft}
       onChange={(e) => update(e.target.value)}
-      onBlur={() => setDraft(saved)}
+      onBlur={() => {
+        // Only if it differs: React can queue an update that changes nothing, and apply it after `saved` next changes
+        if (draft !== saved) setDraft(saved);
+      }}
     />
   );
 }

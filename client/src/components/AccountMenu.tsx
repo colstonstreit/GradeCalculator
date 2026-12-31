@@ -20,7 +20,7 @@ export function AccountMenu() {
     void navigate("/login");
     // An open course's last edit must reach the server while the session is still valid. The course page
     // unmounts after this starts, so its saver is still registered, and any save it starts on the way out is waited for too.
-    await saveAll();
+    await saveAll({ leaving: true });
     await logOut();
   }
 

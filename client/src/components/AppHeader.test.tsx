@@ -37,7 +37,7 @@ describe("importing a course (offline)", () => {
   });
 
   it("makes a separate course when the title is taken", async () => {
-    const id = await store.create("CS 101");
+    const { id } = await store.create("CS 101");
     const user = await renderApp("/courses");
 
     await importFile(user, exportFile(templateCourse("CS 101")));
@@ -109,5 +109,22 @@ describe("the account menu", () => {
     // The fake server refuses saves once logged out, so this only holds if the save came first
     expect(server.courses.get("id-1")!.root.children[0]).toMatchObject({ earned: 95 });
     expect(server.loggedIn).toBe(false);
+  });
+
+  it("keeps the last edit as a copy if the course was changed elsewhere", async () => {
+    const server = new FakeServer("CS 101");
+    vi.stubGlobal("fetch", server.fetch);
+    const user = await renderApp("/courses/id-1");
+
+    await user.type(await screen.findByLabelText("Points earned on Homework"), "95");
+    server.saveElsewhere("id-1", (course) => (course.target = 70));
+    await user.click(screen.getByRole("button", { name: "Account" }));
+    await user.click(screen.getByRole("button", { name: "Log out" }));
+
+    expect(await within(screen.getByRole("banner")).findByRole("link", { name: "Log in" })).toBeInTheDocument();
+    expect(screen.getByText(/your edits were saved as "CS 101 \(2\)"/)).toBeInTheDocument();
+    expect(server.courses.get("id-1")).toMatchObject({ target: 70, root: { children: [{ earned: null }, {}, {}] } });
+    // It was all saved before the session ended
+    expect(server.courses.get(server.idOf("CS 101 (2)"))!.root.children[0]).toMatchObject({ earned: 95 });
   });
 });

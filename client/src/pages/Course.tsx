@@ -22,7 +22,7 @@ export function Course({ id }: { id: string }) {
     if (loaded || expired) return;
     let cancelled = false;
     // An edit from the last time this course was open may still be waiting to save (e.g. after losing the connection)
-    saveAll(id)
+    saveAll({ courseId: id })
       .then(() => store.get(id))
       .then((course) => {
         if (!cancelled) setCourse(course);
